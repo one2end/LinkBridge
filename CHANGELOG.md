@@ -2,6 +2,22 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.2.1] - 2026-12-25
+
+发布后复验修复版。主程序与 macOS 包不受 1.2.0 问题影响；`v1.2.0` 标签保持不可变，`LinkBridge-Windows-Tests.zip` 请使用本版本。
+
+### 修复
+
+- **Windows 测试包无法独立运行**：`v1.2.0` 的 `LinkBridge-Windows-Tests.zip` 只含两个 exe，没有 WebView2 运行库。新增离线队列测试首次在无 DLL 的独立目录调用 `Files() → WebPush()` 时，JIT 解析 `Microsoft.Web.WebView2.WinForms` 失败，`Test.exe` 在第 25 项后以 `FileNotFoundException` 退出；在 `dist/windows-only` 内运行因旁边有 DLL 而不会暴露。
+- `LinkBridge-Windows-Tests.zip` 现包含 `Test.exe`、`ReverseInputTest.exe` 与 `Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll`。
+
+### 验证与发布流程
+
+- `package_release.py` 校验测试包必须包含 3 个运行库；新增 `verify-tests` 子命令，把测试包解压到全新临时目录后实际运行两个 exe 并要求全部通过。
+- Windows CI 与 Release 工作流在打包后执行 `verify-tests`，不再只检查压缩包完整性。
+- 本机复验：`verify-tests` 报告 `Test.exe exit=0, checks=34`、`ReverseInputTest.exe exit=0, checks=12`；修复前同一命令对 1.2.0 测试包失败。
+- 发布产物重新由标签流水线构建；发布后重新下载 zip、核对 `SHA256SUMS`，并从新测试包独立运行全部测试。
+
 ## [1.2.0] - 2026-12-25
 
 本轮聚焦「断线/未连接时的文件摆渡」和协议回归测试。不改变 LB5/LB6 线上协议；与 1.1.0、1.0.0 两端兼容。

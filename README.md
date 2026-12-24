@@ -1,10 +1,10 @@
-# LinkBridge 1.2.0
+# LinkBridge 1.2.1
 
 通过 USB 对拷线在 Windows 与 macOS 间共享键鼠、剪贴板和文件。仅连接可信设备。
 
 [下载最新版本](https://github.com/one2end/LinkBridge/releases/latest) · [迭代计划](docs/迭代计划.md) · [发布流程](docs/发布流程.md) · [验收与验证记录](docs/验收与验证记录.md) · [更新日志](CHANGELOG.md)
 
-**1.2.0 变更**：文件发送不再要求先连接——线没插好或对端未启动时，可先把文件、文件夹加入发送队列，连接首次/重新就绪后自动依次发送；尚未开始的本机排队任务保留到重连，已开始的任务和旧剪贴板不重放；失败任务离线也可重新排队。统一双端数据通道操作码白名单，增加心跳随机往返与异常帧回归测试；修正离线发送入口与队列文案。
+**1.2.1 变更**：修复 `LinkBridge-Windows-Tests.zip` 缺少 WebView2 运行库、单独解压运行 `Test.exe` 会报缺少程序集的问题；CI 与发布流水线现会把测试包解压到干净临时目录独立运行全部测试，并校验包内运行库。1.2.0 功能：线没插好或对端未启动时，可先把文件、文件夹加入发送队列，连接首次/重新就绪后自动依次发送；尚未开始的本机排队任务保留到重连，已开始的任务和旧剪贴板不重放；失败任务离线也可重新排队；统一双端数据通道操作码白名单，增加心跳随机往返与异常帧回归测试。
 
 ## 为什么选 USB 直连
 
@@ -77,7 +77,7 @@ Apple Silicon Mac 安装 Xcode 命令行工具后，双击 `Build.command` 或�
 
 `LinkBridge-Source.zip` 是同一标签的完整源码快照，可用于重新构建。`SHA256SUMS` 用于核对上述发布产物。
 
-Mac 构建自动运行离线测试。Windows 测试程序单独放在 `LinkBridge-Windows-Tests.zip`，解压到可写目录后依次运行 `Test.exe` 与 `ReverseInputTest.exe`。实机检查 F9、四向跨屏、双击、KeyFlow 组合键、文件拖放、取消与断线恢复。仅连接可信设备。
+Mac 构建自动运行离线测试。Windows 测试程序单独放在 `LinkBridge-Windows-Tests.zip`，包内含所需 WebView2 运行库；解压到可写目录后依次运行 `Test.exe` 与 `ReverseInputTest.exe`。实机检查 F9、四向跨屏、双击、KeyFlow 组合键、文件拖放、取消与断线恢复。仅连接可信设备。
 
 Windows 在键鼠设置里选择 Mac 方向。文件列表 F5 刷新，Backspace 或 Alt+↑ 返回上级。Mac 使用 ⌘O 选择发送文件、⌘R 刷新、⌘↑ 返回上级。Windows 的 Caps Lock 按本机 KeyFlow 配置转发为 F19。
 
