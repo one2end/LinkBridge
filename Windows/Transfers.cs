@@ -278,6 +278,15 @@ partial class Bridge {
   lock(taskLock){tasks.RemoveAll(delegate(TransferTask t){return t.Status=="done"||t.Status=="canceled"||t.Status=="failed";});}
   WebPush();
  }
+ int ActiveTransferCount(){
+  lock(taskLock){
+   int n=0;foreach(var t in tasks)if(t.Status=="active"||t.Status=="queued")n++;
+   return n;
+  }
+ }
+ internal static string ExitTransferWarning(int count){
+  return "还有 "+count+" 个传输任务尚未结束。\n退出会中断正在收发的文件，未完成的项目需要重新发送。\n\n仍要退出 LinkBridge 吗？";
+ }
  void FailPendingTransfers(string reason){
   lock(taskLock){
    foreach(var t in tasks){

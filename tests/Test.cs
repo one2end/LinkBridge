@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Collections.Generic;
@@ -162,9 +162,59 @@ partial class Bridge {
    app.BeginReceiveTask("坏文件.bin",10);int bad=app.activeRecvTaskId;app.FinishReceiveTask(false,"SHA-256 校验失败");
    if(app.FindTask(bad).Status!="failed")throw new Exception("receive failure state");
    if(Bridge.FormatSize(1536)!="2 KB"||Bridge.FormatSize(2*1024*1024)!="2.0 MB")throw new Exception("format size");
-   lock(app.taskLock){app.tasks.Clear();}
-   Console.WriteLine("OK transfer task queue, receive verification and formatting");
-   // v2 peer re-handshake during handshake window: new peer ids are adopted,
+    lock(app.taskLock){app.tasks.Clear();}
+    Console.WriteLine("OK transfer task queue, receive verification and formatting");
+    // WebView2 has no Electron-style File.path; the dropped-file transport
+    // must stay on the official additional-objects API so whole-window drops
+    // actually reach Files() instead of silently sending an empty path list.
+    string uiHtml=app.WebHtml();
+    if(uiHtml.IndexOf("postMessageWithAdditionalObjects")<0||
+       uiHtml.IndexOf("f[i].path")>=0||uiHtml.IndexOf("File.path")<0)
+     throw new Exception("WebView2 drop transport is not wired to additional objects");
+    Console.WriteLine("OK WebView2 drag-drop uses additional objects (no File.path dependency)");
+    if(uiHtml.IndexOf("id=\"linkGuide\"")<0||uiHtml.IndexOf("LINK_GUIDE")<0||
+       uiHtml.IndexOf("driver-missing")<0||uiHtml.IndexOf("updateGuide(s)")<0)
+     throw new Exception("wired-link onboarding guide missing");
+    Console.WriteLine("OK wired-link guide is embedded with all connection states");
+    // Borderless window sizing and resize grips: a 125% scaled 1920x1080
+    // desktop has only 1040 physical px of working height, less than the
+    // 998 CSS-px design strip. Fit the first frame and keep all hit zones.
+    var work=new System.Drawing.Rectangle(0,0,1920,1040);
+    var fit=Bridge.FitWindowToWorkingArea(work,new System.Drawing.Size(611,1261),16,18,18);
+    if(fit.Width!=611||fit.Height!=1024||fit.Left<work.Left||fit.Top<work.Top||fit.Right>work.Right||fit.Bottom>work.Bottom||fit.Bottom!=work.Bottom)
+     throw new Exception("window fit on 1080p working area");
+    var smallWork=new System.Drawing.Rectangle(0,0,1366,728);
+    var smallFit=Bridge.FitWindowToWorkingArea(smallWork,new System.Drawing.Size(490,1010),16,18,18);
+    if(smallFit.Width!=490||smallFit.Height!=712||smallFit.Right>smallWork.Right||smallFit.Bottom>smallWork.Bottom)
+     throw new Exception("window fit on small laptop");
+    if(Bridge.ResizeHitTest(611,1024,0,500,6)!=10||Bridge.ResizeHitTest(611,1024,605,500,6)!=11||
+       Bridge.ResizeHitTest(611,1024,300,0,6)!=12||Bridge.ResizeHitTest(611,1024,300,1020,6)!=15||
+       Bridge.ResizeHitTest(611,1024,0,0,6)!=13||Bridge.ResizeHitTest(611,1024,610,0,6)!=14||
+       Bridge.ResizeHitTest(611,1024,0,1023,6)!=16||Bridge.ResizeHitTest(611,1024,610,1023,6)!=17||
+       Bridge.ResizeHitTest(611,1024,300,500,6)!=0||Bridge.ResizeHitTest(611,1024,-1,500,6)!=0)
+     throw new Exception("borderless resize hit-testing");
+    Console.WriteLine("OK window fits small working areas and has 8 resize hit zones");
+    if(Bridge.LinkIssueFor(true,true,true,false,false,true,false,false)!="ready"||
+       Bridge.LinkIssueFor(false,false,false,true,true,true,false,false)!="occupied"||
+       Bridge.LinkIssueFor(false,false,false,true,false,true,true,false)!="driver-missing"||
+       Bridge.LinkIssueFor(false,false,false,false,false,true,false,true)!="multiple-cables"||
+       Bridge.LinkIssueFor(true,false,false,false,false,true,false,false)!="waiting-peer"||
+       Bridge.LinkIssueFor(true,true,false,false,false,true,false,false)!="handshaking"||
+       Bridge.LinkIssueFor(false,false,false,false,false,false,false,false)!="no-device"||
+       Bridge.LinkIssueFor(false,false,false,true,false,false,false,false)!="recovering")
+     throw new Exception("wired-link diagnosis priority");
+    Console.WriteLine("OK wired-link issues distinguish cable, driver, occupancy, multi-cable and handshake");
+    lock(app.taskLock){
+     app.tasks.Clear();
+     app.AddTask(delegate(TransferTask t){t.Kind="send";t.Name="a";t.Status="active";});
+     app.AddTask(delegate(TransferTask t){t.Kind="recv";t.Name="b";t.Status="queued";});
+     app.AddTask(delegate(TransferTask t){t.Kind="send";t.Name="c";t.Status="done";});
+    }
+    if(app.ActiveTransferCount()!=2||Bridge.ExitTransferWarning(2).IndexOf("2 个传输任务")<0||Bridge.ExitTransferWarning(2).IndexOf("重新发送")<0)
+     throw new Exception("active-transfer exit warning");
+    lock(app.taskLock){app.tasks.Clear();}
+    Console.WriteLine("OK exit warning counts only in-flight transfers");
+    // v2 peer re-handshake during handshake window: new peer ids are adopted,
    // stale queued heartbeats from a previous attempt don't fail the session.
    app.ResetSession();
    byte[] hb1=LinkProtocol.Heartbeat('H',0x1111,(uint)app.nonce,true,true,true,true,"Mac");

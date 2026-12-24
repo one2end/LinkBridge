@@ -342,10 +342,10 @@ partial class Bridge {
    peerRole.Text=ready?peerLabel:"等待发现";
    peerStatus.Text=ready?"已连接":"等待连接";
    peerStatus.ForeColor=ready?UiGreen:UiMuted;
-   directionLabel.Text=role.PeerV2?
-    (role.Phase==LinkPhase.Requesting?(role.Direction==LinkDirection.ToPeer?"正在请求控制 "+peerLabel:"等待 "+peerLabel+" 确认接管"):
-     reverseControl?peerLabel+" 键鼠 → 本机":active?"本机键鼠 → "+peerLabel:"对等连接 · F9 请求控制"):
-    (reverseControl?"对端键鼠 → 本机":active?"本机键鼠 → 对端":"USB 已连接 · F9 切换");
+    directionLabel.Text=role.PeerV2?
+     (role.Phase==LinkPhase.Requesting?(role.Direction==LinkDirection.ToPeer?"正在请求控制 "+peerLabel:"等待 "+peerLabel+" 确认接管"):
+      reverseControl?peerLabel+" 键鼠 → 本机":active?"本机键鼠 → "+peerLabel:(hotkeyAvailable?"对等连接 · F9 请求控制":"对等连接 · 点击按钮或移到边缘")):
+     (reverseControl?"对端键鼠 → 本机":active?"本机键鼠 → 对端":ready?(hotkeyAvailable?"USB 已连接 · F9 切换":"USB 已连接 · 点击按钮或移到边缘"):"等待对端");
    keyStatus.Text=role.PeerV2?
     (reverseControl?"键鼠  对端 → 本机":active?"键鼠  本机 → 对端":"键鼠  未接管"):
     (active?"键鼠  本机 → 对端":reverseControl?"键鼠  对端 → 本机":"键鼠  未接管");
