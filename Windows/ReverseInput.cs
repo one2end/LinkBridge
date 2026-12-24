@@ -11,7 +11,7 @@ using System.Threading;
 // Mac -> Windows reverse keyboard/mouse input (protocol v1, docs/round-04/reverse-input-protocol.md).
 //
 // Only the existing input lane is used (OUT 08 -> IN 89): the reverse opcodes
-// i/n/o/v/j/z are lowercase and are not in DATAOPS or MountWire's m/p/d/u/c set,
+// i/n/o/v/j/z are lowercase and are not in DATAOPS,
 // so ReadLane already accepts them on the input lane and rejects them on the
 // data lane.  Nothing here touches the Windows -> Mac state (active/downKeys,
 // M/B/W/K/I/S/X/R frames) or the clipboard/file/mount protocols.

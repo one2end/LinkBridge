@@ -70,7 +70,10 @@ partial class Bridge {
  // clipboard batches stay one task wrapped in `[` ... `]`.
  void Files(string[] paths,string scope=null,bool clipboard=false){
   if(paths==null||paths.Length==0)return;
-  if(!ready){info.Text="请等待连接或当前发送结束";Note("等待连接后可发送文件");return;}
+  // A wired peer is often not ready yet (cable unplugged or other machine
+  // still starting). Queue local files now and let the ready path start the
+  // sender; this is the file-ferry workflow the cable is best at.
+  bool offline=!ready;
   var list=new List<string>();
   foreach(string path in paths){
    try{
@@ -88,7 +91,7 @@ partial class Bridge {
    int id=AddTask(delegate(TransferTask t){
     t.Kind="send";t.Clipboard=true;t.Paths=list.ToArray();t.Scope=null;t.Generation=generation;
     t.Name=list.Count==1?Path.GetFileName(list[0]):Path.GetFileName(list[0])+" 等 "+list.Count+" 项";
-    t.Total=sum;t.Status="queued";t.Detail="剪贴板文件 · 等待发送";
+    t.Total=sum;t.Status="queued";t.Detail=offline?"剪贴板文件 · 等待连接后发送":"剪贴板文件 · 等待发送";
    });
    Trace("queue clipboard send id="+id+" items="+list.Count);
   }else{
@@ -98,19 +101,22 @@ partial class Bridge {
     if(!dir)try{total=new FileInfo(p).Length;}catch{}
     int id=AddTask(delegate(TransferTask t){
      t.Kind="send";t.Paths=new[]{p};t.Scope=scope;t.Generation=scope==null?0:generation;
-     t.Name=Path.GetFileName(p);
-     if(String.IsNullOrEmpty(t.Name))t.Name=p;
-     t.Total=dir?0:total;t.Status="queued";
-     t.Detail=dir?"文件夹 · 等待发送":(FormatSize(total)+" · 等待发送");
+      t.Name=Path.GetFileName(p);
+      if(String.IsNullOrEmpty(t.Name))t.Name=p;
+      t.Total=dir?0:total;t.Status="queued";
+      if(offline)t.Detail=dir?"文件夹 · 等待连接后发送":(FormatSize(total)+" · 等待连接后发送");
+      else t.Detail=dir?"文件夹 · 等待发送":(FormatSize(total)+" · 等待发送");
     });
     Trace("queue send id="+id+" name="+Path.GetFileName(p)+" scope="+(scope!=null));
    }
   }
+  if(offline)Note("已加入发送队列 · 连接就绪后自动发送");
   StartSendWorker();
   WebPush();
  }
 
  void StartSendWorker(){
+  if(!ready||!online||stop||closing)return;
   lock(taskLock){
    if(sendWorkerActive)return;
    sendWorkerActive=true;
@@ -121,7 +127,12 @@ partial class Bridge {
    try{ProcessSendQueue();}
    finally{
     lock(taskLock){sendWorkerActive=false;}
-    UI(delegate{busy=HasPendingSend();});
+    // busy means a worker is actively sending; queued local files waiting for
+    // a disconnected cable must not keep the UI stuck in "transferring".
+    // Read the real worker flag under the lock when the UI callback runs, so a
+    // new worker started for the next queued file cannot be masked by a late
+    // stale callback from the one that just finished.
+    UI(delegate{lock(taskLock){busy=sendWorkerActive;}});
     Interlocked.Decrement(ref producers);
     WebPush();
    }
@@ -140,6 +151,7 @@ partial class Bridge {
     if(task==null)return;
     task.Status="active";task.Error="";task.Done=0;
     task.RateTicks=0;task.RateBytes=0;task.Speed=0;task.CancelRequested=false;
+    task.Detail=task.Total>0?"发送中":"文件夹 · 准备发送";
     activeSendTask=task;activeSendTaskId=task.Id;
     cancelSend=false;
    }
@@ -253,15 +265,16 @@ partial class Bridge {
   TransferTask src=FindTask(id);
   if(src==null||src.Kind!="send"||src.Paths==null||src.Paths.Length==0)return;
   if(src.Status!="failed"&&src.Status!="canceled")return;
-  if(!ready){Note("连接断开，暂时无法重试");return;}
+  bool offline=!ready;
   string[] paths=(string[])src.Paths.Clone();
   for(int i=0;i<paths.Length;i++){if(!File.Exists(paths[i])&&!Directory.Exists(paths[i])){Note("源文件已不存在："+Path.GetFileName(paths[i]));return;}}
   bool clip=src.Clipboard;string scope=src.Scope;long total=src.Total;string name=src.Name;
   int nid=AddTask(delegate(TransferTask t){
    t.Kind="send";t.Paths=paths;t.Scope=scope;t.Generation=scope==null?0:generation;t.Clipboard=clip;
-   t.Name=name;t.Total=total;t.Status="queued";t.Detail="重试 · 等待发送";
+   t.Name=name;t.Total=total;t.Status="queued";t.Detail=offline?"重试 · 等待连接后发送":"重试 · 等待发送";
   });
   Trace("retry send task "+id+" -> "+nid);
+  if(offline)Note("已重新加入发送队列 · 连接就绪后自动发送");
   StartSendWorker();
   WebPush();
  }
@@ -285,12 +298,20 @@ partial class Bridge {
   }
  }
  internal static string ExitTransferWarning(int count){
-  return "还有 "+count+" 个传输任务尚未结束。\n退出会中断正在收发的文件，未完成的项目需要重新发送。\n\n仍要退出 LinkBridge 吗？";
+  return "还有 "+count+" 个传输任务尚未完成。\n退出会取消正在传输和排队等待的任务，尚未发送的项目需要重新添加。\n\n仍要退出 LinkBridge 吗？";
  }
  void FailPendingTransfers(string reason){
   lock(taskLock){
    foreach(var t in tasks){
     if(t.Status=="queued"||t.Status=="active"){
+     // Local files the user queued but that have not started are safe to keep
+     // waiting across a link reset; the ready path starts them in order.
+     // Clipboard batches are deliberately excluded: an old clipboard file list
+     // must never be replayed after reconnect. Remote scoped downloads also
+     // lose their grant on ResetSession and must be retried explicitly.
+     if(t.Kind=="send"&&t.Status=="queued"&&t.Scope==null&&!t.Clipboard){
+      t.Detail="等待连接后继续发送";continue;
+     }
      t.Status="failed";t.Error=reason;t.Speed=0;t.Detail=reason;
      if(t.Kind=="recv")t.CancelRequested=true;
     }

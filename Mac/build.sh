@@ -37,8 +37,8 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 <key>CFBundleName</key><string>LinkBridge</string>
 <key>CFBundleIconFile</key><string>LinkBridge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.1.0</string>
-<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleVersion</key><string>1.2.0</string>
+<key>CFBundleShortVersionString</key><string>1.2.0</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSDownloadsFolderUsageDescription</key><string>保存来自 Windows 的文件</string>
@@ -68,7 +68,7 @@ if [ "${1:-}" = test ]; then
 #include <string.h>
 
 typedef struct {char magic[3],op; int32_t x,y,n; unsigned char data[1008];} Packet;
-#define DATAOPS "CFDEALJNGVUTOZ[]mpduc"
+#define DATAOPS "CFDEALJNGVUTOZ[]"
 static CGRect screen;
 static atomic_bool authorized,connected,ready,failed;
 static _Atomic(BOOL) control;

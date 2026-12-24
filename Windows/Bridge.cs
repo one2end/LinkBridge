@@ -642,9 +642,12 @@ partial class Bridge:Form {
         active?"本机键鼠 → "+peerLabel+" · F9 返回":
         hotkeyAvailable?"对等连接 · F9 请求控制":"对等连接 · 点击按钮或移到边缘")
      : (reverseControl?"Mac 正在控制 Windows · F9 收回":!permitted?"文件已连接 · Mac 待授权辅助功能":active?"正在控制 Mac · F9 返回":hotkeyAvailable?"USB 已连接 · F9 切换到 Mac":"USB 已连接 · 点击按钮或移到边缘");
-   if(sendFilesOnce.Count>0&&!sendFileDone&&!busy&&ready){sendFileDone=true;var auto=sendFilesOnce.ToArray();sendFilesOnce.Clear();Files(auto);}
-  }
-  uint id=GetClipboardSequenceNumber();
+    if(sendFilesOnce.Count>0&&!sendFileDone&&!busy&&ready){sendFileDone=true;var auto=sendFilesOnce.ToArray();sendFilesOnce.Clear();Files(auto);}
+   }
+   // Queued local files may have been waiting for the cable/peer. Starting
+   // the worker only here means a disconnect never sends partial frames.
+   if(ready&&online&&!stop&&!closing&&HasPendingSend())StartSendWorker();
+   uint id=GetClipboardSequenceNumber();
   int pref=fileSync.Checked?1:0;
   if(ready&&pref!=filePreference){Send('!',pref);filePreference=pref;clip=id;}
   if(!ready||(!sync.Checked&&!fileSync.Checked)){clip=id;return;}

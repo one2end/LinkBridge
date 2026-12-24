@@ -263,7 +263,6 @@ svg{display:block}
 .dropzone{margin-top:8px;height:36px;border:1.5px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--muted);font-size:11px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
 .dropzone svg{width:14px;height:14px}
 .dropzone:hover,.dropzone.over{border-color:var(--accent-line);color:var(--accent-2);background:var(--accent-soft)}
-.dropzone.disabled{opacity:.5}
 
 /* queue */
 .qcount{font-size:10.5px;color:var(--muted);flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -346,7 +345,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.1.0</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.2.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -536,7 +535,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
           </div>
           <div class="dropzone" id="dropzone">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
-            <span>拖放文件或文件夹到这里发送</span>
+            <span>拖放文件或文件夹到这里加入发送队列</span>
           </div>
         </div>
       </div>
@@ -601,7 +600,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
   </main>
 </div>
 <div class="toast" id="toast"></div>
-<div class="dropmask" id="dropMask"><div class="dropmask-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg><div>释放以发送到对端</div><span>文件会加入传输队列</span></div></div>
+<div class="dropmask" id="dropMask"><div class="dropmask-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg><div>释放以加入发送队列</div><span>未连接时先排队，就绪后自动发送</span></div></div>
 </div>
 
 <script>
@@ -808,14 +807,10 @@ details.adv[open] .chev{transform:rotate(180deg)}
   $('openInboxBtn').onclick=function(){send('openInbox',null);};
   $('clearTasks').onclick=function(){send('taskClear',null);};
   $('deviceXfer').onclick=function(){switchPage('files');};
-  $('pickBtn').onclick=function(){
-    if(!lastState||!lastState.ready){window.__toast('等待对端连接后即可发送');return;}
-    send('pick',null);
-  };
-  $('dropzone').onclick=function(){
-    if(!lastState||!lastState.ready){window.__toast('等待对端连接后即可发送');return;}
-    send('pick',null);
-  };
+  // Sending is available before the cable/peer is ready: local tasks wait in
+  // the queue and start in order once the link is ready.
+  $('pickBtn').onclick=function(){send('pick',null);};
+  $('dropzone').onclick=function(){send('pick',null);};
 
   /* whole-window file drag & drop */
   var dragDepth=0;
@@ -827,7 +822,6 @@ details.adv[open] .chev{transform:rotate(180deg)}
     if(!hasFiles(e))return;
     e.preventDefault();dragDepth=0;$('dropMask').classList.remove('on');
     var f=e.dataTransfer.files;if(!f||!f.length)return;
-    if(!lastState||!lastState.ready){window.__toast('等待对端连接后即可发送');return;}
     // Chromium/WebView2 deliberately does not expose File.path. Send the DOM
     // File objects through WebView2's official additional-objects channel so
     // the host receives CoreWebView2File.Path without copying the data first.
@@ -1077,7 +1071,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     else{st.textContent='未共享';st.className='tag off';}
     $('unshareBtn').style.display=s.sharing?'':'none';
     $('shareBtn').style.display=s.sharing?'none':'';
-    var dz=$('dropzone');dz.classList.toggle('disabled',!s.ready);
+    $('dropzone').classList.remove('disabled');
     var dl=$('downloadBtn');
     if(dl.disabled!==!(s.ready&&selIndex>=0))dl.disabled=!(s.ready&&selIndex>=0);
 
