@@ -18,6 +18,8 @@ partial class Bridge {
  }
  public static void TestProtocol(){
   using(Bridge app=new Bridge(8,137)){
+   // Keep queue/preference files out of the real user profile for this test run.
+   app.prefs=Directory.CreateDirectory(Path.Combine(TestTemp(),"prefs-"+Guid.NewGuid().ToString("N"))).FullName;
    app.inbox=Directory.CreateDirectory(Path.Combine(TestTemp(),Guid.NewGuid().ToString())).FullName;
    string scope=Directory.CreateDirectory(Path.Combine(app.inbox,"shared")).FullName;
    string local=Path.Combine(scope,"示例.txt");
@@ -198,8 +200,9 @@ partial class Bridge {
        uiHtml.IndexOf("driver-missing")<0||uiHtml.IndexOf("updateGuide(s)")<0)
      throw new Exception("wired-link onboarding guide missing");
     Console.WriteLine("OK wired-link guide is embedded with all connection states");
-    if(uiHtml.IndexOf("等待对端连接后即可发送")>=0||uiHtml.IndexOf("加入发送队列")<0)
-     throw new Exception("send entry points still blocked while disconnected");
+    if(uiHtml.IndexOf("等待对端连接后即可发送")>=0||uiHtml.IndexOf("加入发送队列")<0||
+       uiHtml.IndexOf("taskOpen")<0||uiHtml.IndexOf("打开位置")<0)
+     throw new Exception("send entry points or open-location action missing");
     Console.WriteLine("OK file send entry points queue while disconnected");
     if(Bridge.DataOps!="CFDEALJNGVUTOZ[]")throw new Exception("data-lane whitelist diverged from macOS");
     Console.WriteLine("OK data-lane opcode whitelist matches macOS");
@@ -237,7 +240,7 @@ partial class Bridge {
      app.AddTask(delegate(TransferTask t){t.Kind="recv";t.Name="b";t.Status="queued";});
      app.AddTask(delegate(TransferTask t){t.Kind="send";t.Name="c";t.Status="done";});
     }
-    if(app.ActiveTransferCount()!=2||Bridge.ExitTransferWarning(2).IndexOf("2 个传输任务")<0||Bridge.ExitTransferWarning(2).IndexOf("重新添加")<0)
+    if(app.ActiveTransferCount()!=2||Bridge.ExitTransferWarning(2).IndexOf("2 个传输任务")<0||Bridge.ExitTransferWarning(2).IndexOf("下次启动后恢复")<0)
      throw new Exception("active-transfer exit warning");
     lock(app.taskLock){app.tasks.Clear();}
     Console.WriteLine("OK exit warning counts only in-flight transfers");
@@ -254,17 +257,37 @@ partial class Bridge {
     TransferTask offTask=app.FindTask(offId);
     if(offTask.Status!="queued"||offTask.Detail.IndexOf("等待连接后发送")<0||app.busy||app.bulk.Count!=0)
      throw new Exception("offline task started before link ready");
+    string queueFile=Path.Combine(app.prefs,"queue.txt");
+    if(!File.Exists(queueFile)||File.ReadAllText(queueFile).IndexOf(offFile)<0)
+     throw new Exception("offline task was not persisted to queue.txt");
     Console.WriteLine("OK local file queues while disconnected without touching USB lane");
+    // Simulate an app restart: in-memory tasks disappear, disk queue survives
+    // and RestoreSendQueue must rebuild one queued task (skipping a missing path).
+    lock(app.taskLock){app.tasks.Clear();}
+    File.AppendAllText(queueFile,Path.Combine(app.prefs,"missing-file.tmp")+"\n");
+    app.RestoreSendQueue();
+    int restoredCount=0;offId=0;
+    lock(app.taskLock){foreach(var t in app.tasks)if(t.Kind=="send"&&t.Paths!=null&&t.Paths.Length==1&&t.Paths[0]==offFile){restoredCount++;offId=t.Id;offTask=t;}}
+    if(restoredCount!=1||offTask.Status!="queued"||offTask.Detail.IndexOf("上次未发送")<0)
+     throw new Exception("saved local queue not restored correctly");
+    if(File.ReadAllText(queueFile).IndexOf("missing-file.tmp")>=0)throw new Exception("missing queue path was not pruned");
+    Console.WriteLine("OK persisted local queue restores after restart and prunes missing paths");
     app.online=true;app.ready=true;app.StartSendWorker();
     for(int i=0;i<300&&app.FindTask(offId).Status!="done";i++)Thread.Sleep(10);
     offTask=app.FindTask(offId);
     if(offTask.Status!="done"||!offTask.Verified)throw new Exception("queued send did not auto-start after ready: "+offTask.Status+" "+offTask.Detail);
+    if(File.Exists(queueFile))throw new Exception("started/completed task was left in durable queue");
+    bool offCanOpen=false;foreach(var taskSnap in app.TaskSnapshots())if((int)taskSnap["id"]==offId)offCanOpen=(bool)taskSnap["canOpen"];
+    if(!offCanOpen)throw new Exception("completed local send does not expose open-location action");
+    app.BeginReceiveTask("saved.bin",4,offFile);app.FinishReceiveTask(true,null);
+    bool recvCanOpen=false;foreach(var taskSnap in app.TaskSnapshots())if((string)taskSnap["name"]=="saved.bin")recvCanOpen=(bool)taskSnap["canOpen"];
+    if(!recvCanOpen)throw new Exception("completed received file does not expose open-location action");
     byte[] qf=null,qd=null,qe=null;
     bool gotF=app.bulk.TryTake(out qf,1000),gotD=gotF&&app.bulk.TryTake(out qd,1000),gotE=gotD&&app.bulk.TryTake(out qe,1000);
     if(!gotF||!gotD||!gotE||qf[3]!='F'||qd[3]!='D'||qe[3]!='E')throw new Exception("queued send did not emit F/D/E frames");
     for(int i=0;i<100&&Interlocked.CompareExchange(ref app.producers,0,0)>0;i++)Thread.Sleep(10);
     Console.WriteLine("OK queued local file starts when link becomes ready and emits F/D/E");
-    app.ResetSession();lock(app.taskLock){app.tasks.Clear();}
+    app.ResetSession();lock(app.taskLock){app.tasks.Clear();}app.PersistSendQueue();
     int failedId=app.AddTask(delegate(TransferTask t){t.Kind="send";t.Paths=new[]{offFile};t.Scope=null;t.Status="failed";t.Name="retry-me.txt";t.Detail="连接已断开";});
     app.RetryTransferTask(failedId);
     bool retryQueued=false;
@@ -291,7 +314,7 @@ partial class Bridge {
      throw new Exception("link reset replayed clipboard/scoped or kept active work alive");
     if(app.ActiveTransferCount()!=1)throw new Exception("in-flight count after reset");
     Console.WriteLine("OK link reset keeps unstarted local queue, fails active/clipboard/scoped transfers");
-    app.ResetSession();lock(app.taskLock){app.tasks.Clear();}try{File.Delete(offFile);}catch{}
+    app.ResetSession();lock(app.taskLock){app.tasks.Clear();}app.PersistSendQueue();try{File.Delete(offFile);}catch{}
     // v2 peer re-handshake during handshake window: new peer ids are adopted,
    // stale queued heartbeats from a previous attempt don't fail the session.
    app.ResetSession();

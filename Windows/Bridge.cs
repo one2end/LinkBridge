@@ -420,7 +420,7 @@ partial class Bridge:Form {
    partialPath=Path.Combine(Path.GetDirectoryName(target),Guid.NewGuid().ToString("N")+".part");
    file=new FileStream(partialPath,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,FileOptions.SequentialScan);
    totalIn=left;hash=SHA256.Create();if(incoming.Count==0)Note("接收 "+name);
-   BeginReceiveTask(name,left);
+   BeginReceiveTask(name,left,target);
   }
   if(op=='D'){
    if(file==null||part++!=x||len>left)throw new InvalidDataException();
@@ -735,6 +735,7 @@ partial class Bridge:Form {
    hotkeyAvailable=RegisterHotKey(Handle,1,16384,120);
    if(!hotkeyAvailable){Trace("hotkey F9 unavailable");LinkNotice("F9 已被其他程序占用 · 可用界面按钮或移到屏幕边缘切换",true);}
    edgeTimer.Start();
+   RestoreSendQueue();
 #endif
    timer.Start();new Thread(ConnectionLoop){IsBackground=true}.Start();
   };

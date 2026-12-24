@@ -345,7 +345,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.2.1</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.3.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -941,6 +941,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
           var act=row.querySelector('.tact');
           if(t.canCancel)act.appendChild(taskButton('取消','cancel',t.id,'warn'));
           if(t.canRetry)act.appendChild(taskButton('重试','retry',t.id));
+          if(t.canOpen)act.appendChild(taskButton('打开位置','open',t.id));
           if(t.canRemove)act.appendChild(taskButton('移除','remove',t.id));
           box.appendChild(row);
           taskRefs[t.id]={row:row,sub:row.querySelector('.tsub'),pct:row.querySelector('.tpct'),bar:row.querySelector('.tbar'),barFill:row.querySelector('.tbar > i')};
@@ -965,6 +966,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     var id=+b.getAttribute('data-task-id');var act=b.getAttribute('data-task-action');
     if(act==='cancel')send('taskCancel',{id:id});
     else if(act==='retry')send('taskRetry',{id:id});
+    else if(act==='open')send('taskOpen',{id:id});
     else if(act==='remove')send('taskRemove',{id:id});
   });
 

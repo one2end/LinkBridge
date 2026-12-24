@@ -446,6 +446,12 @@ partial class Bridge {
       if(id>0)RemoveTransferTask(id);
       break;
     }
+    case "taskOpen": {
+      int id=0;
+      var d=v as Dictionary<string,object>;if(d!=null&&d.ContainsKey("id"))id=Convert.ToInt32(d["id"]);
+      if(id>0)UI(delegate{OpenTransferTask(id);});
+      break;
+    }
     case "taskClear": ClearFinishedTasks(); break;
     case "copyDiag": UI(delegate{
       try{
