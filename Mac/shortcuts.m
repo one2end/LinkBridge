@@ -91,9 +91,6 @@ static void appKitScrollCase(int invert,int sign){
  assert(wheel.hasPreciseScrollingDeltas&&wheel.scrollingDeltaY==sign*(invert?-36:36));
  [scroller scrollWheel:wheel];
  CGFloat change=scroller.contentView.bounds.origin.y-before;
- fprintf(stderr,"appKitScrollCase invert=%d sign=%d before=%.1f after=%.1f change=%.1f sdy=%.1f dy=%.1f cgLine=%lld cgPoint=%lld eventFlip=%d\n",
-   invert,sign,before,scroller.contentView.bounds.origin.y,change,wheel.scrollingDeltaY,wheel.deltaY,
-   CGEventGetIntegerValueField(captured,kCGScrollWheelEventDeltaAxis1),CGEventGetIntegerValueField(captured,kCGScrollWheelEventPointDeltaAxis1),wheel.isDirectionInvertedFromDevice);
  assert(change*sign*(invert?-1:1)>0);
  [host orderOut:nil];
 }
