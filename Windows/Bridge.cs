@@ -38,6 +38,7 @@ partial class Bridge:Form {
  long noticeUntil;
  long handshakeStarted,lastHandshake;
  volatile string cableLink="USB";
+ volatile bool deviceSeen,driverMissing,multipleCables,hotkeyAvailable;
  volatile bool active;
  bool busy;
  long edgeBlockedUntil;
@@ -214,8 +215,16 @@ partial class Bridge:Form {
     if(closing)return;
     if(opened)Fail(e.Message);
     else{
-     occupied=e.Message.Contains("CreateFile");
-     string msg=occupied?"接口被占用 · 请退出原厂程序":"未检测到对拷线 · 自动重试中";
+     occupied=e.Message.IndexOf("CreateFile",StringComparison.OrdinalIgnoreCase)>=0;
+     multipleCables=e.Message.IndexOf("Multiple matching cables",StringComparison.OrdinalIgnoreCase)>=0;
+     driverMissing=false;
+     try{deviceSeen=occupied||multipleCables||Cable.PhysicalDevicePresent();}catch{deviceSeen=occupied||multipleCables;}
+     // If Windows sees the composite device but Cable.Run could not open the
+     // WinUSB interface, the cable/driver state is actionable rather than
+     // "no cable". Interface-list errors or WinUsb_Initialize failures count.
+     if(!occupied&&!multipleCables&&(deviceSeen||e.Message.IndexOf("Interface",StringComparison.OrdinalIgnoreCase)>=0||e.Message.IndexOf("WinUsb",StringComparison.OrdinalIgnoreCase)>=0))driverMissing=true;
+     string msg=occupied?"接口被占用 · 请退出原厂程序":multipleCables?"检测到多根对拷线 · 请只保留一根":driverMissing?"已识别对拷线 · 驱动接口未就绪":"未检测到对拷线 · 自动重试中";
+     Trace("link scan: "+msg+" ("+e.Message+")");
      UI(delegate{state.Text=msg;});
     }
    }
@@ -231,7 +240,7 @@ partial class Bridge:Form {
   }
  }
  void Connect(IntPtr h){
-  occupied=false;cableOpen=true;
+  occupied=false;multipleCables=false;driverMissing=false;deviceSeen=true;cableOpen=true;
   Trace("Connect: opened interface");
   cableLink=Cable.Generation(h);
   Trace("link "+cableLink);
@@ -577,6 +586,18 @@ partial class Bridge:Form {
    if(reverseControl){ReverseAbort(true);return;}
    if(active)Release();else EnterMac();
   }
+  if(m.Msg==0x84&&!webFallbackActive&&webLoaded&&FormBorderStyle==FormBorderStyle.None&&WindowState==FormWindowState.Normal){
+   base.WndProc(ref m);
+   if(m.Result==(IntPtr)1){
+    long lp=m.LParam.ToInt64();
+    int sx=unchecked((short)(lp&0xFFFF)),sy=unchecked((short)((lp>>16)&0xFFFF));
+    Point pt=PointToClient(new Point(sx,sy));
+    int grip=Math.Max(4,(int)Math.Round(WindowGripPx*WebScale()));
+    int hit=ResizeHitTest(ClientSize.Width,ClientSize.Height,pt.X,pt.Y,grip);
+    if(hit!=0)m.Result=(IntPtr)hit;
+   }
+   return;
+  }
   base.WndProc(ref m);
  }
   void TickUI(){
@@ -616,11 +637,11 @@ partial class Bridge:Form {
    string peerLabel=role.PeerName.Length>0?role.PeerName:"对端";
    state.Text=role.PeerV2
     ? (role.Phase==LinkPhase.Requesting?(role.Direction==LinkDirection.ToPeer?"正在请求控制 "+peerLabel:"等待 "+peerLabel+" 确认接管"):
-       reverseControl?peerLabel+" 键鼠 → 本机 · F9 收回":
-       !permitted?"已连接 · 对端待授权辅助功能":
-       active?"本机键鼠 → "+peerLabel+" · F9 返回":
-       "对等连接 · F9 请求控制")
-    : (reverseControl?"Mac 正在控制 Windows · F9 收回":!permitted?"文件已连接 · Mac 待授权辅助功能":active?"正在控制 Mac · F9 返回":"USB 已连接 · F9 切换到 Mac");
+        reverseControl?peerLabel+" 键鼠 → 本机 · F9 收回":
+        !permitted?"已连接 · 对端待授权辅助功能":
+        active?"本机键鼠 → "+peerLabel+" · F9 返回":
+        hotkeyAvailable?"对等连接 · F9 请求控制":"对等连接 · 点击按钮或移到边缘")
+     : (reverseControl?"Mac 正在控制 Windows · F9 收回":!permitted?"文件已连接 · Mac 待授权辅助功能":active?"正在控制 Mac · F9 返回":hotkeyAvailable?"USB 已连接 · F9 切换到 Mac":"USB 已连接 · 点击按钮或移到边缘");
    if(sendFilesOnce.Count>0&&!sendFileDone&&!busy&&ready){sendFileDone=true;var auto=sendFilesOnce.ToArray();sendFilesOnce.Clear();Files(auto);}
   }
   uint id=GetClipboardSequenceNumber();
@@ -705,12 +726,23 @@ partial class Bridge:Form {
    FormClosed+=delegate{edgeTimer.Dispose();};
    keyboard=KeyEvent;mouse=MouseEvent;
    kh=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0);mh=SetWindowsHookEx(14,mouse,GetModuleHandle(null),0);
-   if(kh==IntPtr.Zero||mh==IntPtr.Zero||!RegisterHotKey(Handle,1,16384,120)){state.Text="键鼠启动失败";LinkNotice("请检查 F9 是否被其他程序占用，随后重启 LinkBridge",true);return;}
+   if(kh==IntPtr.Zero||mh==IntPtr.Zero){state.Text="键鼠监听启动失败";LinkNotice("无法启动全局键鼠监听 · 请检查安全软件是否拦截后重启 LinkBridge",true);return;}
+   // F9 is an emergency shortcut, not a prerequisite for the rest of the app.
+   // Another app may already own it; keep hooks, edge entry and the panel alive.
+   hotkeyAvailable=RegisterHotKey(Handle,1,16384,120);
+   if(!hotkeyAvailable){Trace("hotkey F9 unavailable");LinkNotice("F9 已被其他程序占用 · 可用界面按钮或移到屏幕边缘切换",true);}
    edgeTimer.Start();
 #endif
    timer.Start();new Thread(ConnectionLoop){IsBackground=true}.Start();
   };
-  FormClosing+=delegate{
+  FormClosing+=delegate(object fs,FormClosingEventArgs fe){
+   if(closing)return;
+   if(!fe.Cancel&&fe.CloseReason==CloseReason.UserClosing){
+    int activeTransfers=ActiveTransferCount();
+    if(activeTransfers>0&&MessageBox.Show(this,ExitTransferWarning(activeTransfers),"LinkBridge · 传输未完成",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+     fe.Cancel=true;return;
+    }
+   }
    closing=true;retryNow.Set();
    ReverseAbort(online&&!stop,false);
    timer.Stop();Release();
@@ -721,6 +753,17 @@ partial class Bridge:Form {
  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
  static bool TraceOn=Array.IndexOf(Environment.GetCommandLineArgs(),"--trace")>=0;
  static DateTime lastTickTrace=DateTime.MinValue;
+ internal static string LinkIssueFor(bool cable,bool on,bool ready,bool recovering,bool occupied,bool deviceSeen,bool driverMissing,bool multiple){
+  if(ready)return "ready";
+  if(occupied)return "occupied";
+  if(multiple)return "multiple-cables";
+  if(driverMissing)return "driver-missing";
+  if(on)return "handshaking";
+  if(cable)return "waiting-peer";
+  if(deviceSeen)return "device-detected";
+  if(recovering)return "recovering";
+  return "no-device";
+ }
  static void Trace(string s){
   if(!TraceOn)return;
   try{

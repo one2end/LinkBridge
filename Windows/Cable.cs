@@ -22,6 +22,26 @@ public static class Cable {
  static extern bool WinUsb_QueryPipe(IntPtr usb,byte alt,byte index,out Pipe pipe);
  [DllImport("winusb.dll",SetLastError=true)]
  static extern bool WinUsb_GetDescriptor(IntPtr usb,byte type,byte index,ushort lang,byte[] buffer,uint length,out uint transferred);
+ [DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]
+ static extern uint CM_Get_Device_ID_List_SizeW(out uint len,string filter,uint flags);
+ [DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]
+ static extern uint CM_Get_Device_ID_ListW(string filter,[Out] char[] list,uint len,uint flags);
+ // Distinguish "no cable is plugged in" from "the supported cable is present
+ // but its WinUSB sharing interface is not installed/ready". The interface
+ // list only contains WinUSB-bound interfaces, so a cable without the driver
+ // is invisible there even though Windows enumerated the USB device.
+ public static bool PhysicalDevicePresent(){
+  try{
+   uint n=0;uint r=CM_Get_Device_ID_List_SizeW(out n,"USB",0x101);
+   if(r!=0||n==0)return false;
+   char[] a=new char[n];
+   r=CM_Get_Device_ID_ListW("USB",a,n,0x101);
+   if(r!=0)return false;
+   foreach(string id in new string(a).Split('\0'))
+    if(id.StartsWith(@"USB\VID_0EA0&PID_7301\",StringComparison.OrdinalIgnoreCase))return true;
+  }catch{}
+  return false;
+ }
  public static string Generation(IntPtr usb){
   try{
    byte[] d=new byte[18];uint n;

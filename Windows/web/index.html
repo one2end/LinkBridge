@@ -81,13 +81,18 @@ svg{display:block}
 .page.on{display:block}
 .grid-device,.grid-files,.grid-diag{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
 .grid-device{grid-template-areas:"topo" "caps" "xfer"}
+.grid-device.guiding{grid-template-areas:"guide" "topo" "caps" "xfer"}
 .grid-files{grid-template-areas:"share" "queue" "files"}
 .grid-diag{grid-template-areas:"hero" "tools" "guide" "adv"}
-.topo-card{grid-area:topo}.caps{grid-area:caps}.xfer{grid-area:xfer}
+.topo-card{grid-area:topo}.guidecard{grid-area:guide}.caps{grid-area:caps;align-self:start}.xfer{grid-area:xfer}
 .sharecard{grid-area:share}.queuecard{grid-area:queue}.filescard{grid-area:files}
 .diag-hero-card{grid-area:hero}.diag-tools{grid-area:tools}.diag-guide{grid-area:guide}.adv{grid-area:adv}
-@media (min-width:640px){
+@media (min-width:700px){
   .grid-device{grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);grid-template-areas:"topo caps" "xfer caps"}
+  .grid-device.guiding{grid-template-areas:"guide guide" "topo caps" "xfer caps"}
+  .grid-device.guiding .gsteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (min-width:640px){
   .grid-files{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"share queue" "files queue"}
   .grid-diag{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero tools" "hero guide" "adv adv"}
 }
@@ -106,7 +111,39 @@ svg{display:block}
 .tag{font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--panel-3);color:var(--muted);border:1px solid var(--line-2);white-space:nowrap;flex:0 0 auto}
 .tag.ok{background:var(--ok-soft);color:var(--ok);border-color:var(--ok-line)}
 .tag.warn{background:var(--warn-soft);color:var(--warn);border-color:var(--warn-line)}
+.tag.accent{background:var(--accent-soft);color:var(--accent-2);border-color:var(--accent-line)}
 .tag.off{background:var(--panel-2);color:var(--muted)}
+
+/* ================= wired-link onboarding ================= */
+.guidecard[hidden]{display:none}
+.gtitle{font-size:12.5px;font-weight:700;line-height:1.4;color:var(--ink);margin-top:7px}
+.gsub{font-size:10.5px;line-height:1.55;color:var(--muted);margin-top:2px}
+.gsteps{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.gstep{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-radius:9px;border:1px solid var(--line-2);background:var(--panel-2);transition:border-color .18s,background .18s,opacity .18s}
+.gstep .gnum{width:20px;height:20px;border-radius:7px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--muted);flex:0 0 auto;background:var(--panel)}
+.gstep .gbody{flex:1;min-width:0}
+.gstep b{display:block;font-size:11px;font-weight:600;line-height:1.45;color:var(--ink)}
+.gstep .gdesc{display:block;font-size:10px;line-height:1.5;color:var(--muted);margin-top:1px}
+.gstep.done{border-color:var(--ok-line);background:var(--ok-soft)}
+.gstep.done .gnum{background:var(--ok);border-color:var(--ok);color:#07150f}
+.gstep.done b{color:var(--ok)}
+.gstep.current{border-color:var(--accent-line);background:var(--accent-soft)}
+.gstep.current .gnum{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 0 0 3px rgba(109,141,255,.13)}
+.gstep.current b{color:var(--accent-2)}
+.gstep.warn{border-color:var(--warn-line);background:var(--warn-soft)}
+.gstep.warn .gnum{background:var(--warn);border-color:var(--warn);color:#1e1505}
+.gstep.warn b{color:var(--warn)}
+.gstep.pending{opacity:.6}
+.gtip{display:flex;gap:7px;align-items:flex-start;margin-top:8px;padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:var(--panel-2);font-size:10.5px;line-height:1.55;color:var(--ink-2)}
+.gtip svg{width:14px;height:14px;flex:0 0 auto;margin-top:2px;color:var(--accent-2)}
+.gtip span{flex:1;min-width:0}
+.gtip.warn{border-color:var(--warn-line);background:var(--warn-soft);color:var(--ink)}
+.gtip.warn svg{color:var(--warn)}
+.gtip.ok{border-color:var(--ok-line);background:var(--ok-soft)}
+.gtip.accent{border-color:var(--accent-line);background:var(--accent-soft)}
+.trustrow{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.trustchip{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;color:var(--muted);padding:2px 6px;border-radius:99px;border:1px solid var(--line-2);background:rgba(255,255,255,.015)}
+.trustchip svg{width:10px;height:10px;color:var(--ok);flex:0 0 auto}
 
 /* ================= topology ================= */
 .rel{flex:1;font-size:11px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;min-width:0}
@@ -309,14 +346,14 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.0.0</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.1.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
     <div class="pill" id="connPill"><i class="dot" id="topDot"></i><span id="pillTxt">检测中</span></div>
     <div class="wctl">
-      <button class="wbtn" id="minBtn" title="最小化" aria-label="最小化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 8h9"/></svg></button>
-      <button class="wbtn close" id="closeBtn" title="关闭" aria-label="关闭"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      <button class="wbtn" id="minBtn" title="最小化到托盘" aria-label="最小化到托盘"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 8h9"/></svg></button>
+      <button class="wbtn close" id="closeBtn" title="退出 LinkBridge" aria-label="退出 LinkBridge"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
   </header>
 
@@ -330,7 +367,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
 
     <!-- ================= DEVICE ================= -->
     <section class="page on" id="page-device">
-      <div class="grid-device">
+      <div class="grid-device" id="deviceGrid">
         <div class="card topo-card">
           <div class="cardhead">
             <span class="cap">连接拓扑</span>
@@ -377,6 +414,39 @@ details.adv[open] .chev{transform:rotate(180deg)}
           <div class="mini">
             <button class="ghostbtn" id="retryBtn">立即重试</button>
             <button class="ghostbtn" id="shortcutBtn">快捷键映射</button>
+          </div>
+        </div>
+
+        <div class="card guidecard" id="linkGuide" hidden>
+          <div class="cardhead">
+            <span class="cap">直连向导</span>
+            <span class="tag warn" id="guideTag">正在检测</span>
+            <span class="subnote">USB 直连 · 无需网络</span>
+          </div>
+          <div class="gtitle" id="guideTitle">三步把两台电脑直连起来</div>
+          <div class="gsub">LinkBridge 只通过 USB 对拷线收发数据，不需要同一 Wi-Fi 或路由器，也不会上传到云端。</div>
+          <div class="gsteps" id="guideSteps">
+            <div class="gstep current">
+              <span class="gnum" aria-label="当前步骤">1</span>
+              <div class="gbody"><b>接好对拷线</b><span class="gdesc">使用支持数据传输的对拷线连接两台电脑；仅充电线无法工作。</span></div>
+            </div>
+            <div class="gstep pending">
+              <span class="gnum" aria-label="尚未开始">2</span>
+              <div class="gbody"><b>两端都打开 LinkBridge</b><span class="gdesc">macOS 首次使用需在系统设置中允许辅助功能与输入监控。</span></div>
+            </div>
+            <div class="gstep pending">
+              <span class="gnum" aria-label="尚未开始">3</span>
+              <div class="gbody"><b>拖入文件或请求接管</b><span class="gdesc">文件、剪贴板和键鼠控制都走这根线，不依赖局域网。</span></div>
+            </div>
+          </div>
+          <div class="gtip accent" id="guideTip" aria-live="polite">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-2.8 8.1-7 10-4.2-1.9-7-5.6-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span id="guideTipText">正在检测对拷线…</span>
+          </div>
+          <div class="trustrow" aria-label="直连特点">
+            <span class="trustchip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>不经过网络</span>
+            <span class="trustchip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>不上传云端</span>
+            <span class="trustchip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>拔线立即断开</span>
           </div>
         </div>
 
@@ -447,7 +517,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
           <div class="cardhead">
             <span class="cap">传输任务</span>
             <span class="qcount" id="taskCount">空闲</span>
-            <button class="linkbtn" id="clearTasks" disabled>清除已完成</button>
+            <button class="linkbtn" id="clearTasks" title="移除已完成、失败和已取消的任务记录" disabled>清除已结束</button>
           </div>
           <div class="tasklist" id="taskList"><div class="qempty">暂无传输任务<br><span>拖入文件，或从对端下载文件</span></div></div>
         </div>
@@ -504,7 +574,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
         <div class="card diag-guide">
           <div class="cardhead"><span class="cap">权限与安全提示</span></div>
           <div style="margin-top:4px">
-            <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span>连接为 USB 直连，未加密。请只连接可信设备。</span></div>
+            <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span>连接只经过 USB 直连，不经过局域网或云端；当前未加密，请只连接可信设备。</span></div>
             <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span>控制 Mac 键鼠：需在 Mac 的 系统设置 → 隐私与安全性 → 辅助功能 / 输入监控 中允许 LinkBridge，并在 Mac 窗口按引导授权；之后按 F9 或将鼠标移到进入边缘即可切换。</span></div>
             <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span>对端只能访问你在「文件」中选择的共享目录；关闭「允许对端访问我的共享」会立即撤销访问。收件箱位于「文档/LinkBridge」。</span></div>
           </div>
@@ -758,8 +828,15 @@ details.adv[open] .chev{transform:rotate(180deg)}
     e.preventDefault();dragDepth=0;$('dropMask').classList.remove('on');
     var f=e.dataTransfer.files;if(!f||!f.length)return;
     if(!lastState||!lastState.ready){window.__toast('等待对端连接后即可发送');return;}
-    var a=[];for(var i=0;i<f.length;i++){if(f[i].path)a.push(f[i].path);}
-    if(a.length)send('dropfiles',a);
+    // Chromium/WebView2 deliberately does not expose File.path. Send the DOM
+    // File objects through WebView2's official additional-objects channel so
+    // the host receives CoreWebView2File.Path without copying the data first.
+    var wv=window.chrome&&window.chrome.webview;
+    if(wv&&wv.postMessageWithAdditionalObjects){
+      wv.postMessageWithAdditionalObjects({type:'dropfiles',value:null},Array.prototype.slice.call(f));
+      return;
+    }
+    window.__toast('当前预览环境不支持系统拖放，请使用“发送文件…”');
   });
   $('dropzone').addEventListener('dragenter',function(e){e.preventDefault();$('dropzone').classList.add('over');});
   $('dropzone').addEventListener('dragleave',function(e){e.preventDefault();$('dropzone').classList.remove('over');});
@@ -781,6 +858,52 @@ details.adv[open] .chev{transform:rotate(180deg)}
       var v=!!o[key];
       el.classList.toggle('on',v);
       el.setAttribute('aria-checked',v?'true':'false');
+    });
+  }
+
+  /* ---------- wired-link onboarding ---------- */
+  // These are the situations where a cable-specific product earns its keep:
+  // no network is required, but the link has a physical/driver setup step.
+  // Report the concrete blocker and what to try next instead of a generic
+  // "waiting" state.
+  var LINK_GUIDE={
+    'no-device':{tag:'未检测到线',tone:'warn',title:'先接好 USB 对拷线',steps:['warn','pending','pending'],
+      tip:'没有发现支持的对拷线。请确认不是仅充电线，换一个 USB 数据口并插紧；Windows 还需可用的 WinUSB 驱动。'},
+    'driver-missing':{tag:'驱动未就绪',tone:'warn',title:'已发现线缆，但共享接口没有打开',steps:['warn','pending','pending'],
+      tip:'Windows 已识别到对拷线，但无法打开共享接口。请安装或修复接口 5 的 WinUSB 驱动，或退出可能占用它的原厂软件，然后点“立即重试”。'},
+    'device-detected':{tag:'接口未就绪',tone:'warn',title:'已发现线缆，共享接口暂不可用',steps:['warn','pending','pending'],
+      tip:'设备已连接，但共享接口暂时无法打开。请换一个 USB 数据口或退出占用它的程序，再点“立即重试”。'},
+    'occupied':{tag:'接口被占用',tone:'warn',title:'原厂共享程序占用了这根线',steps:['warn','pending','pending'],
+      tip:'请退出 LinkEngKM / SmartData 等原厂程序，然后点“立即重试”。也可以点上方“退出原厂共享”，但原厂正在传输的文件会被中断。'},
+    'multiple-cables':{tag:'多线冲突',tone:'warn',title:'检测到多根支持的对拷线',steps:['warn','pending','pending'],
+      tip:'为避免连接到错误设备，请只保留一根对拷线，拔掉其余的线后点“立即重试”。'},
+    'waiting-peer':{tag:'等待对端',tone:'accent',title:'本机已就绪，等待另一台电脑',steps:['done','current','pending'],
+      tip:'请确认另一台电脑也已启动 LinkBridge，并用同一根对拷线连接。两端都打开后会自动握手，不需要同一 Wi-Fi。'},
+    'handshaking':{tag:'正在握手',tone:'accent',title:'已发现对端，正在建立双通道',steps:['done','current','pending'],
+      tip:'已收到对端心跳，正在完成键鼠与文件通道握手。保持线缆连接，几秒内会自动就绪。'},
+    'recovering':{tag:'正在恢复',tone:'accent',title:'连接中断，正在自动重连',steps:['current','pending','pending'],
+      tip:'请确认线缆没有松动，且对端仍在运行。恢复后不会重放旧输入，未完成的文件需要重新发送。'}
+  };
+  var guideSig='',guideSteps=Array.prototype.slice.call(document.querySelectorAll('#guideSteps .gstep'));
+  function updateGuide(s){
+    $('deviceGrid').classList.toggle('guiding',!s.ready);
+    if(s.ready){$('linkGuide').hidden=true;guideSig='ready';return;}
+    var issue=s.linkIssue||(s.occupied?'occupied':s.cable?'waiting-peer':'no-device');
+    var g=LINK_GUIDE[issue]||LINK_GUIDE['no-device'];
+    var sig=issue+'|'+g.steps.join(',')+'|'+g.title+'|'+g.tip;
+    $('linkGuide').hidden=false;
+    if(sig===guideSig)return;
+    guideSig=sig;
+    var tag=$('guideTag');tag.textContent=g.tag;
+    tag.className='tag '+(g.tone==='warn'?'warn':g.tone==='accent'?'accent':'ok');
+    $('guideTitle').textContent=g.title;
+    $('guideTip').className='gtip '+g.tone;
+    $('guideTipText').textContent=g.tip;
+    guideSteps.forEach(function(el,i){
+      var st=g.steps[i]||'pending';el.className='gstep '+st;
+      var num=el.querySelector('.gnum');
+      num.textContent=st==='done'?'✓':String(i+1);
+      num.setAttribute('aria-label',st==='done'?'已完成':st==='warn'?'需要处理':st==='current'?'当前步骤':'尚未开始');
     });
   }
 
@@ -896,19 +1019,22 @@ details.adv[open] .chev{transform:rotate(180deg)}
   /* ---------- state from host ---------- */
   window.__state=function(s){
     lastState=s;
+    updateGuide(s);
     /* header */
     var ts=$('topState');ts.textContent=s.state||'';ts.title=s.state||'';
-    var lvl=s.ready?'ok':(s.recovering||s.online?'warn':(s.cable?'warn':'danger'));
+    var lvl=s.ready?'ok':(s.recovering||s.online||s.cable||s.deviceSeen?'warn':'danger');
     $('connPill').className='pill '+lvl;
+    $('connPill').title=s.ready?'仅经 USB 对拷线直连，不经过局域网或云端':(s.cable?'已检测到对拷线，等待两端就绪':'尚未建立 USB 直连');
     $('topDot').className='dot '+lvl;
-    $('pillTxt').textContent=s.ready?'已连接':(s.recovering?'重连中':(s.online?'握手中':(s.cable?'等待对端':'未连接')));
+    $('pillTxt').textContent=s.ready?'已连接':(s.recovering?'重连中':(s.online?'握手中':(s.cable?'等待对端':(s.deviceSeen?(s.occupied?'接口被占用':(s.multipleCables?'多线冲突':(s.driverMissing?'驱动未就绪':'接口未就绪'))):'未连接'))));
 
     /* device nodes */
     $('selfName').textContent=s.selfName||'本机';
     $('selfName').title=s.selfName||'本机';
     var selfOn=!!(s.ready||s.online);
     $('selfState').className='st '+(selfOn?'ok':'');
-    $('selfState').innerHTML='<i class="dot '+(selfOn?'ok':'')+'"></i><span>'+(s.ready?'对拷线已连接':(s.online?'正在握手':(s.cable?'已检测到对拷线':'检测中')))+'</span>';
+    var selfText=s.ready?'对拷线已连接':(s.online?'正在握手':(s.cable?'已检测到对拷线':(s.deviceSeen?(s.driverMissing?'驱动未就绪':'已识别对拷线'):'检测中')));
+    $('selfState').innerHTML='<i class="dot '+(selfOn?'ok':'')+'"></i><span>'+selfText+'</span>';
     var peerName=s.ready?(s.peerName||'对端'):'对端';
     $('peerName').textContent=peerName;$('peerName').title=peerName;
     $('peerState').className='st '+(s.ready?'ok':'');
@@ -963,8 +1089,11 @@ details.adv[open] .chev{transform:rotate(180deg)}
     if(s.ready){head='连接正常';lv='ok';}
     else if(s.recovering){head='连接已中断 · 自动重连中';lv='warn';}
     else if(s.occupied){head='USB 接口被占用';lv='danger';}
+    else if(s.multipleCables){head='检测到多根对拷线';lv='danger';}
+    else if(s.driverMissing){head='已识别对拷线 · 驱动接口未就绪';lv='warn';}
     else if(s.online){head='正在握手';lv='warn';}
     else if(s.cable){head='已检测到对拷线 · 等待对端';lv='warn';}
+    else if(s.deviceSeen){head='已识别对拷线 · 共享接口未就绪';lv='warn';}
     else{head='未检测到对拷线';lv='danger';}
     $('diagDot').className='bigdot '+lv;
     $('diagHead').textContent=head;
