@@ -29,6 +29,10 @@ jobs:
         shell: pwsh
         run: python tools/package_release.py windows --out release
 
+      - name: Verify extracted Windows tests package in isolation
+        shell: pwsh
+        run: python tools/package_release.py verify-tests --out release
+
       - name: Upload Windows test package
         uses: actions/upload-artifact@v7
         with:

@@ -6,6 +6,7 @@ The script only packages artifacts that have already been built and tested:
     python tools/package_release.py windows --out release
     python tools/package_release.py macos --out release --mac-zip dist/mac-only/LinkBridge-Mac.zip
     python tools/package_release.py finalize --out release --tag v1.0.0
+    python tools/package_release.py verify-tests --out release
 
 `finalize` adds the source snapshot and SHA256SUMS. It rejects stale or
 mismatched packages, such as a macOS zip whose Info.plist has another version.
@@ -20,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -40,7 +42,7 @@ WINDOWS_DLLS = (
 WINDOWS_REQUIRED = frozenset(
     ("LinkBridge.exe", "web/index.html") + WINDOWS_DLLS
 )
-TESTS_REQUIRED = frozenset(("Test.exe", "ReverseInputTest.exe"))
+TESTS_REQUIRED = frozenset(("Test.exe", "ReverseInputTest.exe") + WINDOWS_DLLS)
 MAC_PLIST = "LinkBridge.app/Contents/Info.plist"
 MAC_BINARY = "LinkBridge.app/Contents/MacOS/LinkBridge"
 SOURCE_REQUIRED = (
@@ -260,6 +262,7 @@ def build_windows(out_dir: Path) -> None:
         [
             ("Test.exe", built / "Test.exe"),
             ("ReverseInputTest.exe", built / "ReverseInputTest.exe"),
+            *dll_sources,
         ],
     )
     validate_windows_zip(windows_zip, version)
@@ -370,6 +373,43 @@ def validate_checksums(out_dir: Path) -> None:
     require(actual_names == expected_names, "SHA256SUMS lists unexpected assets")
 
 
+def verify_tests(out_dir: Path) -> None:
+    """Extract the Windows tests zip alone and run its executables.
+
+    This catches package omissions that a normal build/test run cannot see:
+    the executable may load an assembly only when a particular code path is
+    exercised, so running from the extracted archive (with no dist DLLs beside
+    it) is the acceptance check for the standalone tests asset.
+    """
+
+    tests_zip = out_dir / WINDOWS_TESTS_ZIP
+    validate_tests_zip(tests_zip)
+    with tempfile.TemporaryDirectory(prefix="linkbridge-tests-") as temp_dir:
+        with open_zip(tests_zip) as archive:
+            archive.extractall(temp_dir)
+        for exe in ("Test.exe", "ReverseInputTest.exe"):
+            try:
+                result = subprocess.run(
+                    [str(Path(temp_dir) / exe)],
+                    cwd=temp_dir,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    timeout=180,
+                    text=True,
+                    errors="replace",
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise ReleaseError(f"could not run extracted {exe}: {exc}") from exc
+            if result.returncode != 0:
+                tail = "\n".join(result.stdout.splitlines()[-20:])
+                raise ReleaseError(
+                    f"standalone {exe} failed with exit {result.returncode}:\n{tail}"
+                )
+            ok_lines = sum(1 for line in result.stdout.splitlines() if line.startswith("OK "))
+            print(f"OK standalone {exe}: exit=0, checks={ok_lines}")
+
+
 def finalize(out_dir: Path, tag: str | None) -> None:
     version = check_version()
     if tag is not None:
@@ -413,6 +453,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     finalize_parser.add_argument("--out", type=Path, default=ROOT / "release")
     finalize_parser.add_argument("--tag", help="release tag, for example v1.0.0")
 
+    verify = commands.add_parser(
+        "verify-tests", help="extract the Windows tests zip alone and run its executables"
+    )
+    verify.add_argument("--out", type=Path, default=ROOT / "release")
+
     return parser.parse_args(argv)
 
 
@@ -425,6 +470,8 @@ def main(argv: list[str] | None = None) -> int:
             build_macos(args.out, args.mac_zip)
         elif args.command == "finalize":
             finalize(args.out, args.tag)
+        elif args.command == "verify-tests":
+            verify_tests(args.out)
         else:  # pragma: no cover - argparse enforces the choices
             raise ReleaseError(f"unknown command: {args.command}")
     except ReleaseError as exc:
