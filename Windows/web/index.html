@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LinkBridge</title>
+<style>
+:root{
+  --ui-scale:1.3;
+  --bg:#090b10; --bg-2:#0c0f16; --panel:#11151d; --panel-2:#161b25; --panel-3:#1d2431;
+  --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.045);
+  --ink:#eef2f9; --ink-2:#b9c3d4; --muted:#838da0; --faint:#5e687b;
+  --accent:#6d8dff; --accent-2:#8ea7ff; --accent-soft:rgba(109,141,255,.13); --accent-line:rgba(109,141,255,.38);
+  --on-accent:#ffffff;
+  --violet:#b49cff; --violet-soft:rgba(180,156,255,.13); --violet-line:rgba(180,156,255,.4);
+  --ok:#3edc9a; --ok-soft:rgba(62,220,154,.12); --ok-line:rgba(62,220,154,.32);
+  --warn:#f4b64f; --warn-soft:rgba(244,182,79,.12); --warn-line:rgba(244,182,79,.36);
+  --danger:#ff7373; --danger-soft:rgba(255,115,115,.12); --danger-line:rgba(255,115,115,.34);
+  --r:14px; --r-sm:10px;
+  --font:"Segoe UI Variable Text","Segoe UI","Inter","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","JetBrains Mono","SF Mono",Consolas,"Courier New",monospace;
+  --shadow:0 1px 0 rgba(255,255,255,.035) inset, 0 18px 40px -28px rgba(0,0,0,.95);
+  --shadow-node:0 2px 6px rgba(0,0,0,.4), 0 14px 24px -16px rgba(0,0,0,.85);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+.zoomwrap{
+  position:absolute;left:0;top:0;width:calc(100vw / var(--ui-scale));height:calc(100vh / var(--ui-scale));
+  transform:scale(var(--ui-scale));transform-origin:0 0;overflow:hidden;
+  font-family:var(--font);background:radial-gradient(900px 280px at 50% -90px, rgba(109,141,255,.16), transparent 68%), var(--bg);
+  color:var(--ink);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;user-select:none;border:1px solid var(--line);box-sizing:border-box;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,.node:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{display:block}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.2)}
+::-webkit-scrollbar-track{background:transparent}
+
+.app{display:flex;flex-direction:column;height:100%;min-height:0;position:relative}
+
+/* ================= top bar ================= */
+.top{display:flex;align-items:center;gap:8px;height:48px;padding:0 8px 0 13px;flex:0 0 auto;cursor:grab;border-bottom:1px solid var(--line-2);background:linear-gradient(180deg,rgba(255,255,255,.022),transparent)}
+.top:active{cursor:grabbing}
+.brand{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+.mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(145deg,#7d9aff 0%,#5375f5 55%,#6b58e8 100%);display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:0 6px 16px -8px rgba(109,141,255,.9), inset 0 1px 0 rgba(255,255,255,.35)}
+.mark svg{width:17px;height:17px}
+.bt{min-width:0}
+.bn{font-size:14px;font-weight:700;letter-spacing:.2px;line-height:1.2;white-space:nowrap}
+.bn .ver{font-size:9.5px;font-weight:600;color:var(--accent-2);margin-left:5px;letter-spacing:0;vertical-align:1px}
+.bs{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:196px;margin-top:1px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:25px;padding:0 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:11px;font-weight:600;color:var(--ink-2);white-space:nowrap;flex:0 0 auto}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--muted);flex:0 0 auto;transition:background .2s}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+.dot.danger{background:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
+.pill.ok{border-color:var(--ok-line);color:var(--ok);background:var(--ok-soft)}
+.pill.warn{border-color:var(--warn-line);color:var(--warn);background:var(--warn-soft)}
+.pill.danger{border-color:var(--danger-line);color:var(--danger);background:var(--danger-soft)}
+.wctl{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.wbtn{width:26px;height:26px;border-radius:8px;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;transition:background .12s,color .12s}
+.wbtn svg{width:13px;height:13px}
+.wbtn:hover{background:var(--panel-2);color:var(--ink)}
+.wbtn.close:hover{background:var(--danger);color:#fff}
+
+/* ================= tabs ================= */
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:6px 12px 4px;padding:3px;border-radius:12px;background:var(--panel);border:1px solid var(--line-2);flex:0 0 auto}
+.tabs button{display:flex;align-items:center;justify-content:center;gap:6px;height:30px;border-radius:9px;font-size:12px;font-weight:600;color:var(--muted);transition:background .15s,color .15s,box-shadow .15s;position:relative}
+.tabs button svg{width:14px;height:14px}
+.tabs button:hover{color:var(--ink-2)}
+.tabs button.on{background:var(--panel-3);color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 2px 8px -2px rgba(0,0,0,.6)}
+.tabs button.on svg{color:var(--accent-2)}
+.badge{min-width:15px;height:15px;padding:0 4px;border-radius:99px;background:var(--accent);color:#fff;font-size:9.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.badge[hidden]{display:none}
+
+/* ================= content ================= */
+.content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 12px 10px}
+.page{display:none;max-width:1080px;margin:0 auto}
+.page.on{display:block}
+.grid-device,.grid-files,.grid-diag{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.grid-device{grid-template-areas:"topo" "caps" "xfer"}
+.grid-files{grid-template-areas:"share" "queue" "files"}
+.grid-diag{grid-template-areas:"hero" "tools" "guide" "adv"}
+.topo-card{grid-area:topo}.caps{grid-area:caps}.xfer{grid-area:xfer}
+.sharecard{grid-area:share}.queuecard{grid-area:queue}.filescard{grid-area:files}
+.diag-hero-card{grid-area:hero}.diag-tools{grid-area:tools}.diag-guide{grid-area:guide}.adv{grid-area:adv}
+@media (min-width:640px){
+  .grid-device{grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);grid-template-areas:"topo caps" "xfer caps"}
+  .grid-files{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"share queue" "files queue"}
+  .grid-diag{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero tools" "hero guide" "adv adv"}
+}
+
+.card{
+  background:linear-gradient(180deg,rgba(255,255,255,.026),rgba(255,255,255,0) 42%),var(--panel);
+  border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:9px 11px 10px;min-width:0;
+}
+.cardhead{display:flex;align-items:center;gap:8px;min-height:20px}
+.cap{font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.7px;text-transform:uppercase;white-space:nowrap}
+.subnote{font-size:10.5px;color:var(--faint);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.subnote.ok{color:var(--ok)} .subnote.warn{color:var(--warn)}
+.linkbtn{font-size:10.5px;color:var(--accent-2);padding:2px 6px;border-radius:6px;font-weight:600;flex:0 0 auto;white-space:nowrap}
+.linkbtn:hover{background:var(--accent-soft)}
+.linkbtn:disabled{opacity:.35;cursor:default}
+.tag{font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--panel-3);color:var(--muted);border:1px solid var(--line-2);white-space:nowrap;flex:0 0 auto}
+.tag.ok{background:var(--ok-soft);color:var(--ok);border-color:var(--ok-line)}
+.tag.warn{background:var(--warn-soft);color:var(--warn);border-color:var(--warn-line)}
+.tag.off{background:var(--panel-2);color:var(--muted)}
+
+/* ================= topology ================= */
+.rel{flex:1;font-size:11px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;min-width:0}
+.stage{
+  position:relative;height:150px;margin-top:6px;border-radius:12px;border:1px solid var(--line-2);overflow:hidden;touch-action:none;
+  background:radial-gradient(circle at 50% 50%, rgba(109,141,255,.085), transparent 62%),radial-gradient(circle, rgba(255,255,255,.07) 1px, transparent 1.3px) 0 0/12px 12px,var(--bg-2);
+}
+.grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:4px;padding:4px;z-index:0}
+.cell{border-radius:9px;border:1px solid var(--line-2);background:rgba(255,255,255,.016);padding:0;transition:border-color .15s,background .15s,box-shadow .15s}
+.cell:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+.cell.mid,.cell.mid:hover{border-color:var(--line-2);background:rgba(109,141,255,.035);cursor:default;box-shadow:inset 0 0 0 1px rgba(255,255,255,.02)}
+.cell.hot,.cell.hot:hover{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
+.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:1}
+.wire-base{stroke:rgba(255,255,255,.22);stroke-width:1.6;stroke-dasharray:2 6;stroke-linecap:round}
+.wire-flow{stroke:var(--accent);stroke-width:2.2;stroke-dasharray:6 12;stroke-linecap:round;opacity:0;transition:opacity .2s}
+.stage[data-ctrl="fwd"] .wire-flow{opacity:1;animation:dashfwd 1s linear infinite}
+.stage[data-ctrl="rev"] .wire-flow{opacity:1;stroke:var(--violet);animation:dashrev 1s linear infinite}
+#flowDot{fill:var(--accent);opacity:0;filter:drop-shadow(0 0 5px rgba(109,141,255,.9))}
+.stage[data-ctrl="fwd"] #flowDot{opacity:1}
+.stage[data-ctrl="rev"] #flowDot{opacity:1;fill:var(--violet);filter:drop-shadow(0 0 5px rgba(180,156,255,.9))}
+@keyframes dashfwd{to{stroke-dashoffset:-36}}
+@keyframes dashrev{to{stroke-dashoffset:36}}
+.node{
+  position:absolute;left:0;top:0;width:98px;height:42px;display:flex;align-items:center;gap:3px;padding:0 5px;border-radius:11px;
+  background:linear-gradient(180deg,#1d2432,#141923);border:1px solid rgba(255,255,255,.1);box-shadow:var(--shadow-node);z-index:2;
+  transition:transform .24s cubic-bezier(.2,.8,.2,1),border-color .18s,box-shadow .18s,opacity .18s,background .18s;
+}
+.stage.noanim .node,.stage.dragging .node{transition:border-color .15s,box-shadow .15s,opacity .18s,background .18s}
+.node .nico{width:13px;height:13px;color:var(--muted);flex:0 0 auto}
+.node .nt{min-width:0;flex:1}
+.node .nm{font-size:9.2px;font-weight:700;letter-spacing:-.2px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.node .st{display:flex;align-items:center;gap:4px;font-size:9px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;line-height:1.25}
+.node .st .dot{width:5px;height:5px;box-shadow:none}
+.node .st.ok{color:var(--ok)}
+.node .st.ok .dot{background:var(--ok)}
+.node.peer{cursor:grab;touch-action:none}
+.node.peer.dragging{cursor:grabbing;z-index:6;box-shadow:0 16px 28px -12px rgba(0,0,0,.8)}
+.node.peer.offline{border-style:dashed;background:var(--panel-2);box-shadow:none;opacity:.82}
+.node.self .nico{color:var(--accent-2)}
+.stage[data-ctrl="fwd"] .node.self{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-soft),0 12px 24px -14px rgba(109,141,255,.75)}
+.stage[data-ctrl="rev"] .node.peer{border-color:var(--violet);box-shadow:0 0 0 1px var(--violet),0 0 0 4px var(--violet-soft),0 12px 24px -14px rgba(180,156,255,.6)}
+.stage[data-ctrl="rev"] .node.peer.offline{border-style:solid;background:linear-gradient(180deg,#211d33,#161326)}
+.flowline{display:flex;align-items:center;justify-content:center;gap:7px;height:26px;margin-top:6px;padding:0 10px;border-radius:9px;background:var(--panel-2);border:1px solid var(--line-2);color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;transition:background .2s,color .2s}
+.flowline svg{width:14px;height:14px;flex:0 0 auto;transform:rotate(var(--dir,0deg));transition:transform .2s}
+.flowline span{overflow:hidden;text-overflow:ellipsis}
+.flowline.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-2);font-weight:600}
+.flowline.rev{background:var(--violet-soft);border-color:var(--violet-line);color:var(--violet);font-weight:600}
+.flowline.rev svg{transform:rotate(calc(var(--dir,0deg) + 180deg))}
+.bigbtn{display:block;width:100%;height:38px;margin-top:6px;border-radius:11px;background:linear-gradient(180deg,#7b98ff,#5d7df7);color:var(--on-accent);font-size:13.5px;font-weight:700;letter-spacing:.2px;box-shadow:0 10px 22px -12px rgba(109,141,255,.95), inset 0 1px 0 rgba(255,255,255,.28);transition:filter .15s,transform .08s,box-shadow .15s}
+.bigbtn:hover{filter:brightness(1.07)}
+.bigbtn:active{transform:scale(.992)}
+.bigbtn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none;filter:none}
+.bigbtn.give{background:linear-gradient(180deg,rgba(244,182,79,.2),rgba(244,182,79,.12));color:var(--warn);border:1px solid var(--warn-line);box-shadow:none}
+.bigbtn.give:hover{filter:brightness(1.1)}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.ghostbtn{height:28px;border-radius:9px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-2);font-size:11.5px;font-weight:500;transition:border-color .15s,color .15s,background .15s}
+.ghostbtn:hover:not(:disabled){border-color:var(--accent-line);color:var(--ink);background:var(--panel-3)}
+.ghostbtn:disabled{opacity:.4;cursor:not-allowed}
+.editbtn{font-size:10.5px;font-weight:600;color:var(--accent-2);background:var(--accent-soft);border:1px solid var(--accent-line);padding:3px 9px;border-radius:7px;flex:0 0 auto;transition:filter .15s}
+.editbtn:hover{filter:brightness(1.12)}
+
+/* ================= capability rows ================= */
+.rows{margin-top:5px}
+.crow{display:flex;align-items:center;gap:9px;height:27px}
+.crow+.crow{border-top:1px solid var(--line-2)}
+.cic{width:15px;height:15px;color:var(--faint);flex:0 0 auto;display:inline-flex}
+.cic svg{width:15px;height:15px}
+.cl{flex:1;font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:132px}
+.cv.on{color:var(--ok);font-weight:600}
+.cv.warn{color:var(--warn);font-weight:600}
+.switch{position:relative;width:34px;height:19px;border-radius:999px;background:#2b3444;flex:0 0 auto;transition:background .18s;cursor:pointer;padding:0;border:1px solid rgba(255,255,255,.06)}
+.switch:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.45);transition:transform .18s cubic-bezier(.3,.9,.4,1)}
+.switch.on{background:var(--accent);border-color:var(--accent)}
+.switch.on:after{transform:translateX(15px)}
+.switch[data-set="allowFiles"].on{background:#4c9f7c;border-color:#4c9f7c}
+.stepper{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.stepper button{width:23px;height:23px;border-radius:7px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-2);font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;transition:border-color .15s,color .15s}
+.stepper button:hover{border-color:var(--accent-line);color:var(--accent-2)}
+.stepper span{min-width:40px;text-align:center;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+/* ================= transfer strip ================= */
+.xfer{display:none;align-items:center;gap:9px;padding:0 12px;height:38px;cursor:pointer}
+.xfer.on{display:flex}
+.xfer .xi{width:22px;height:22px;border-radius:7px;background:var(--accent-soft);color:var(--accent-2);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.xfer .xi svg{width:13px;height:13px}
+.xfer .xlabel{font-size:11.5px;color:var(--ink-2);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xfer .xbar{width:64px;height:5px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;flex:0 0 auto}
+.xfer .xbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#9ab1ff);transition:width .25s}
+.xfer .xpct{font-size:11px;font-weight:700;color:var(--accent-2);font-variant-numeric:tabular-nums;flex:0 0 auto;min-width:32px;text-align:right}
+
+/* ================= files page ================= */
+.sharepath{font-size:11.5px;color:var(--ink-2);line-height:1.5;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:17px;margin:4px 0 7px}
+.btnrow{display:flex;gap:8px}
+.btn{flex:1;height:33px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap;transition:border-color .15s,color .15s,background .15s,filter .15s}
+.btn:hover:not(:disabled){border-color:var(--accent-line);color:var(--ink);background:var(--panel-3)}
+.btn.primary{background:linear-gradient(180deg,#7b98ff,#5d7df7);border-color:transparent;color:#fff;font-weight:600;box-shadow:0 8px 18px -12px rgba(109,141,255,.9)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.07);color:#fff;background:linear-gradient(180deg,#86a1ff,#6584f9)}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.btn.sm{flex:0 0 auto;height:27px;padding:0 9px;font-size:11px;border-radius:8px}
+.btn.icon{width:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+.filebar{display:flex;align-items:center;gap:6px;margin:6px 0 7px}
+.crumb{flex:1;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.filelist{height:158px;border:1px solid var(--line-2);border-radius:11px;overflow-y:auto;background:var(--bg-2)}
+@media (min-width:640px){.filelist{height:318px}.tasklist{max-height:330px}.stage{height:clamp(220px,32vh,340px)}.queuecard{display:flex;flex-direction:column}.queuecard .tasklist{flex:1;max-height:none;min-height:120px}.queuecard .qempty{flex:1;display:flex;flex-direction:column;justify-content:center}}
+.frow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line-2);cursor:pointer;transition:background .1s}
+.frow:last-child{border-bottom:0}
+.frow:hover{background:rgba(255,255,255,.03)}
+.frow.sel{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.frow .fic{width:17px;height:17px;flex:0 0 auto;color:var(--accent-2)}
+.frow.dir .fic{color:var(--warn)}
+.frow .fname{flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.frow .fsize{font-size:10.5px;color:var(--muted);flex:0 0 auto;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.frow .fchev{width:13px;height:13px;color:var(--faint);flex:0 0 auto}
+.empty{padding:32px 16px;text-align:center;color:var(--muted);font-size:11.5px;line-height:1.7}
+.files-actions{margin-top:8px}
+.dropzone{margin-top:8px;height:36px;border:1.5px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--muted);font-size:11px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.dropzone svg{width:14px;height:14px}
+.dropzone:hover,.dropzone.over{border-color:var(--accent-line);color:var(--accent-2);background:var(--accent-soft)}
+.dropzone.disabled{opacity:.5}
+
+/* queue */
+.qcount{font-size:10.5px;color:var(--muted);flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tasklist{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;margin-top:6px;min-height:54px}
+.qempty{padding:14px 8px;text-align:center;color:var(--muted);font-size:11px;line-height:1.7;border:1px dashed var(--line);border-radius:10px}
+.qempty span{color:var(--faint);font-size:10.5px}
+.task{padding:7px 9px 8px;border:1px solid var(--line-2);border-radius:10px;background:var(--panel-2);flex:0 0 auto}
+.task.active{border-color:var(--accent-line);background:linear-gradient(180deg,rgba(109,141,255,.09),rgba(109,141,255,.02))}
+.task.failed{border-color:var(--danger-line)}
+.trow{display:flex;align-items:center;gap:7px}
+.tdir{width:22px;height:22px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;background:var(--panel-3);color:var(--accent-2)}
+.tdir.recv{color:var(--ok);background:var(--ok-soft)}
+.tdir svg{width:13px;height:13px}
+.tmain{flex:1;min-width:0}
+.tname{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.tsub{font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.task.failed .tsub{color:var(--danger)}
+.task.done .tsub{color:var(--ok)}
+.tpct{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent-2);flex:0 0 auto}
+.task.done .tpct{color:var(--ok)}
+.task.failed .tpct{color:var(--danger)}
+.tact{display:flex;gap:4px;flex:0 0 auto}
+.tbtn{height:21px;padding:0 7px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink-2);font-size:10px;font-weight:600;white-space:nowrap}
+.tbtn:hover{border-color:var(--accent-line);color:var(--accent-2)}
+.tbtn.warn:hover{border-color:var(--danger-line);color:var(--danger)}
+.tbar{height:4px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:6px}
+.tbar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#9ab1ff);width:0;transition:width .25s}
+.task.recv .tbar>i{background:linear-gradient(90deg,#2fbf84,#62efb3)}
+.task.failed .tbar>i{background:var(--danger)}
+.task.done .tbar>i{background:linear-gradient(90deg,#2fbf84,#62efb3)}
+.tbar.indet>i{width:34%!important;animation:indet 1.1s ease-in-out infinite}
+@keyframes indet{0%{margin-left:-36%}100%{margin-left:102%}}
+
+/* ================= diagnostics ================= */
+.diag-hero{display:flex;align-items:center;gap:11px}
+.bigdot{width:36px;height:36px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;background:var(--panel-2);border:1px solid var(--line);position:relative}
+.bigdot:after{content:"";width:10px;height:10px;border-radius:50%;background:var(--muted);transition:background .2s,box-shadow .2s}
+.bigdot.ok{background:var(--ok-soft);border-color:var(--ok-line)} .bigdot.ok:after{background:var(--ok);box-shadow:0 0 10px rgba(62,220,154,.8)}
+.bigdot.warn{background:var(--warn-soft);border-color:var(--warn-line)} .bigdot.warn:after{background:var(--warn);box-shadow:0 0 10px rgba(244,182,79,.7)}
+.bigdot.danger{background:var(--danger-soft);border-color:var(--danger-line)} .bigdot.danger:after{background:var(--danger);box-shadow:0 0 10px rgba(255,115,115,.7)}
+.diag-titles{flex:1;min-width:0}
+.dt{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ds{font-size:11px;color:var(--muted);margin-top:1px;line-height:1.45;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.quickgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.qitem{background:var(--panel-2);border:1px solid var(--line-2);border-radius:9px;padding:6px 8px;min-width:0}
+.qitem span{display:block;font-size:9.5px;color:var(--muted);letter-spacing:.3px}
+.qitem b{display:block;font-size:11px;font-weight:600;color:var(--ink);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toolgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:7px}
+.toolgrid .btn{height:32px;padding:0 4px;font-size:11px}
+.diag-fault{font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.55;word-break:break-word}
+.guide{display:flex;gap:8px;font-size:11px;color:var(--ink-2);line-height:1.6;padding:6px 0}
+.guide+.guide{border-top:1px solid var(--line-2)}
+.guide .gic{width:15px;height:15px;color:var(--accent-2);flex:0 0 auto;margin-top:2px}
+.guide .gic svg{width:15px;height:15px}
+details.adv{padding:0}
+details.adv summary{list-style:none;display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:11px 12px;min-height:42px}
+details.adv summary::-webkit-details-marker{display:none}
+details.adv .chev{color:var(--muted);transition:transform .15s;width:14px;height:14px}
+details.adv[open] .chev{transform:rotate(180deg)}
+.advbody{padding:0 12px 12px}
+.kv{display:grid;grid-template-columns:74px minmax(0,1fr);gap:7px 10px;font-size:11px;margin-top:2px}
+.kv .k{color:var(--muted)} .kv .v{color:var(--ink-2);word-break:break-word}
+.kv .v.mono{font-family:var(--mono);font-size:10px;line-height:1.6}
+.note{font-size:10.5px;color:var(--muted);line-height:1.7;margin-top:9px;padding-top:9px;border-top:1px solid var(--line-2)}
+
+/* ================= toast / drop overlay / resize ================= */
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(12px);max-width:86%;background:#e9eefb;color:#0c1018;padding:8px 14px;border-radius:10px;font-size:11.5px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:99;box-shadow:0 12px 28px -8px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.dropmask{position:fixed;inset:0;z-index:90;background:rgba(9,11,16,.82);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;pointer-events:none}
+.dropmask.on{display:flex}
+.dropmask-in{width:78%;padding:26px 16px;border:1.5px dashed var(--accent);border-radius:16px;background:var(--accent-soft);text-align:center;color:var(--accent-2);font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:8px}
+.dropmask-in svg{width:26px;height:26px}
+.dropmask-in span{font-size:10.5px;font-weight:500;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="zoomwrap">
+<div class="app">
+  <header class="top" id="topbar">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
+      <div class="bt">
+        <div class="bn">LinkBridge<span class="ver">v1.0.0</span></div>
+        <div class="bs" id="topState">正在检测对拷线…</div>
+      </div>
+    </div>
+    <div class="pill" id="connPill"><i class="dot" id="topDot"></i><span id="pillTxt">检测中</span></div>
+    <div class="wctl">
+      <button class="wbtn" id="minBtn" title="最小化" aria-label="最小化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 8h9"/></svg></button>
+      <button class="wbtn close" id="closeBtn" title="关闭" aria-label="关闭"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-page="device" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="13" height="10" rx="2"/><rect x="14.5" y="10" width="7" height="9" rx="1.8"/><path d="M6.5 18h5"/></svg>设备</button>
+    <button data-page="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>文件<span class="badge" id="tabBadge" hidden>0</span></button>
+    <button data-page="diag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-6 3.6 12L15 12h6"/></svg>诊断</button>
+  </nav>
+
+  <main class="content" id="content">
+
+    <!-- ================= DEVICE ================= -->
+    <section class="page on" id="page-device">
+      <div class="grid-device">
+        <div class="card topo-card">
+          <div class="cardhead">
+            <span class="cap">连接拓扑</span>
+            <span class="rel" id="relText">对端在正右侧</span>
+            <button class="linkbtn" id="resetLayout" title="恢复为对端在正右侧">重置位置</button>
+          </div>
+          <div class="stage" id="stage" data-ctrl="">
+            <div class="grid" id="grid">
+              <button class="cell" data-c="0" data-r="0" aria-label="左上方"></button>
+              <button class="cell" data-c="1" data-r="0" aria-label="正上方"></button>
+              <button class="cell" data-c="2" data-r="0" aria-label="右上方"></button>
+              <button class="cell" data-c="0" data-r="1" aria-label="正左侧"></button>
+              <button class="cell mid" data-c="1" data-r="1" aria-label="本机位置"></button>
+              <button class="cell" data-c="2" data-r="1" aria-label="正右侧"></button>
+              <button class="cell" data-c="0" data-r="2" aria-label="左下方"></button>
+              <button class="cell" data-c="1" data-r="2" aria-label="正下方"></button>
+              <button class="cell" data-c="2" data-r="2" aria-label="右下方"></button>
+            </div>
+            <svg class="wires" id="wires">
+              <line id="wireBase" class="wire-base" x1="0" y1="0" x2="0" y2="0"/>
+              <line id="wireFlow" class="wire-flow" x1="0" y1="0" x2="0" y2="0"/>
+              <circle id="flowDot" r="3.2" cx="0" cy="0"/>
+            </svg>
+            <div class="node self" id="nodeSelf" tabindex="0" aria-label="本机，固定在中间">
+              <span class="nico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg></span>
+              <div class="nt">
+                <div class="nm" id="selfName">本机</div>
+                <div class="st" id="selfState"><i class="dot"></i><span>检测中</span></div>
+              </div>
+            </div>
+            <div class="node peer offline" id="nodePeer" tabindex="0" aria-label="对端，拖动或点击格子调整位置">
+              <span class="nico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg></span>
+              <div class="nt">
+                <div class="nm" id="peerName">对端</div>
+                <div class="st" id="peerState"><i class="dot"></i><span>等待连接</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="flowline" id="flowline">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h10.5M9 3.8 13.2 8 9 12.2"/></svg>
+            <span id="flowLabel">等待连接</span>
+          </div>
+          <button class="bigbtn" id="controlBtn" disabled>请求控制对端</button>
+          <div class="mini">
+            <button class="ghostbtn" id="retryBtn">立即重试</button>
+            <button class="ghostbtn" id="shortcutBtn">快捷键映射</button>
+          </div>
+        </div>
+
+        <div class="card caps">
+          <div class="cardhead">
+            <span class="cap">共享与控制</span>
+            <span class="subnote" id="authNote">仅连接可信设备</span>
+          </div>
+          <div class="rows">
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="5"/><path d="M12 7v4"/></svg></span>
+              <span class="cl">键鼠控制</span><span class="cv" id="capKey">未接管</span>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10M7 14h6"/></svg></span>
+              <span class="cl">文本剪贴板同步</span><button class="switch" data-set="sync" role="switch" aria-checked="false" aria-label="文本剪贴板同步"></button>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/></svg></span>
+              <span class="cl">文件剪贴板复制粘贴</span><button class="switch" data-set="fileSync" role="switch" aria-checked="false" aria-label="文件剪贴板"></button>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg></span>
+              <span class="cl">边缘进入自动跨屏</span><button class="switch" data-set="edge" role="switch" aria-checked="true" aria-label="边缘进入"></button>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 14l2 2 4-4"/></svg></span>
+              <span class="cl">允许对端访问我的共享</span><button class="switch" data-set="allowFiles" role="switch" aria-checked="true" aria-label="允许对端访问共享"></button>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 15.5 2"/><path d="M12 14l4-4"/></svg></span>
+              <span class="cl">鼠标速度</span>
+              <div class="stepper"><button id="gainDown" aria-label="减慢">−</button><span id="gainText">100%</span><button id="gainUp" aria-label="加快">＋</button></div>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3M9.5 11.5h5"/></svg></span>
+              <span class="cl">反转跨屏滚轮方向</span><button class="switch" data-set="invertWheel" role="switch" aria-checked="false" aria-label="反转跨屏滚轮方向"></button>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/></svg></span>
+              <span class="cl">快捷键映射</span><span class="cv" id="capKeys" title="">Windows 习惯</span><button class="editbtn" id="keymapBtn">编辑</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card xfer" id="deviceXfer" title="查看传输任务">
+          <span class="xi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
+          <span class="xlabel" id="xferLabel">正在传输</span>
+          <span class="xbar"><i id="xferBar"></i></span>
+          <span class="xpct" id="xferPct"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FILES ================= -->
+    <section class="page" id="page-files">
+      <div class="grid-files">
+        <div class="card sharecard">
+          <div class="cardhead"><span class="cap">我的共享</span><span class="tag off" id="shareTag">未共享</span></div>
+          <div class="sharepath" id="sharePath">本机未共享目录</div>
+          <div class="btnrow">
+            <button class="btn" id="shareBtn">选择共享目录</button>
+            <button class="btn" id="unshareBtn" style="display:none">停止共享</button>
+          </div>
+        </div>
+
+        <div class="card queuecard">
+          <div class="cardhead">
+            <span class="cap">传输任务</span>
+            <span class="qcount" id="taskCount">空闲</span>
+            <button class="linkbtn" id="clearTasks" disabled>清除已完成</button>
+          </div>
+          <div class="tasklist" id="taskList"><div class="qempty">暂无传输任务<br><span>拖入文件，或从对端下载文件</span></div></div>
+        </div>
+
+        <div class="card filescard">
+          <div class="cardhead"><span class="cap">对端文件</span><span class="subnote" id="remoteMeta"></span></div>
+          <div class="filebar">
+            <button class="btn sm icon" id="upBtn" title="上一级">↑</button>
+            <div class="crumb" id="filePath" title="">等待对端连接</div>
+            <button class="btn sm icon" id="refreshBtn" title="刷新">⟳</button>
+          </div>
+          <div class="filelist" id="fileList"><div class="empty">连接后可浏览对端共享的文件<br>双击文件夹打开，双击文件下载</div></div>
+          <div class="btnrow files-actions">
+            <button class="btn primary" id="downloadBtn" disabled>下载所选</button>
+            <button class="btn" id="pickBtn">发送文件…</button>
+          </div>
+          <div class="dropzone" id="dropzone">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+            <span>拖放文件或文件夹到这里发送</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DIAGNOSTICS ================= -->
+    <section class="page" id="page-diag">
+      <div class="grid-diag">
+        <div class="card diag-hero-card">
+          <div class="diag-hero">
+            <span class="bigdot" id="diagDot"></span>
+            <div class="diag-titles">
+              <div class="dt" id="diagHead">等待连接</div>
+              <div class="ds" id="diagSub">正在检测对拷线</div>
+            </div>
+            <span class="tag" id="diagProtoTag">—</span>
+          </div>
+          <div class="quickgrid">
+            <div class="qitem"><span>键鼠控制</span><b id="diagInput">—</b></div>
+            <div class="qitem"><span>剪贴板</span><b id="diagClip">—</b></div>
+            <div class="qitem"><span>文件通道</span><b id="diagFiles">—</b></div>
+          </div>
+        </div>
+
+        <div class="card diag-tools">
+          <div class="cardhead"><span class="cap">诊断工具</span></div>
+          <div class="toolgrid">
+            <button class="btn" id="copyDiagBtn">复制摘要</button>
+            <button class="btn" id="openLogBtn">日志目录</button>
+            <button class="btn" id="openInboxBtn">打开收件箱</button>
+          </div>
+          <div class="diag-fault" id="diagFault">本次运行暂无中断</div>
+        </div>
+
+        <div class="card diag-guide">
+          <div class="cardhead"><span class="cap">权限与安全提示</span></div>
+          <div style="margin-top:4px">
+            <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span>连接为 USB 直连，未加密。请只连接可信设备。</span></div>
+            <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span>控制 Mac 键鼠：需在 Mac 的 系统设置 → 隐私与安全性 → 辅助功能 / 输入监控 中允许 LinkBridge，并在 Mac 窗口按引导授权；之后按 F9 或将鼠标移到进入边缘即可切换。</span></div>
+            <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span>对端只能访问你在「文件」中选择的共享目录；关闭「允许对端访问我的共享」会立即撤销访问。收件箱位于「文档/LinkBridge」。</span></div>
+          </div>
+        </div>
+
+        <details class="card adv" id="advanced">
+          <summary><span class="cap">高级技术信息</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary>
+          <div class="advbody">
+            <div class="kv">
+              <div class="k">会话状态</div><div class="v" id="diagState">等待连接</div>
+              <div class="k">协议</div><div class="v" id="diagProto">—</div>
+              <div class="k">协调端</div><div class="v" id="diagCoord">—</div>
+              <div class="k">USB 链路</div><div class="v" id="diagLink">检测中</div>
+              <div class="k">本机授权</div><div class="v" id="diagPerm">—</div>
+              <div class="k">最近中断</div><div class="v" id="diagFault2">本次运行暂无中断</div>
+              <div class="k">输入统计</div><div class="v mono" id="inputSummary">—</div>
+            </div>
+            <div class="note">USB 对拷线 OTI 0EA0:7301 · 键鼠/心跳 08↔89 · 数据 0A↔8B · 1024 字节帧 · 文件校验 SHA-256。Windows 与 macOS 两端协议帧保持兼容，不因界面改版改变底层通信。</div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<div class="dropmask" id="dropMask"><div class="dropmask-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg><div>释放以发送到对端</div><span>文件会加入传输队列</span></div></div>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var send=function(type,value){if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage({type:type,value:value===undefined?null:value});};
+  var lastState=null;
+
+  /* ---------- tabs ---------- */
+  var tabBtns=Array.prototype.slice.call(document.querySelectorAll('#tabs button'));
+  function switchPage(p){
+    tabBtns.forEach(function(b){b.classList.toggle('on',b.getAttribute('data-page')===p);});
+    Array.prototype.forEach.call(document.querySelectorAll('.page'),function(x){x.classList.remove('on');});
+    $('page-'+p).classList.add('on');
+    $('content').scrollTop=0;
+    if(p==='device'){requestAnimationFrame(function(){refreshGeo();if(!drag)setRel(rel.x,rel.y,false);});}
+  }
+  tabBtns.forEach(function(b){b.onclick=function(){switchPage(b.getAttribute('data-page'));};});
+
+  /* ---------- toast ---------- */
+  var toastTimer;
+  window.__toast=function(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show');},3200);};
+
+  /* ---------- relative-position 3x3 grid ---------- */
+  var stage=$('stage'),nodeSelf=$('nodeSelf'),nodePeer=$('nodePeer');
+  var wireBase=$('wireBase'),wireFlow=$('wireFlow'),flowDot=$('flowDot');
+  var cells=Array.prototype.slice.call(document.querySelectorAll('#grid .cell'));
+  var rel={x:1,y:0};
+  var geo={W:318,H:150,nw:98,nh:42};
+  var pos={sx:0,sy:0,px:0,py:0};
+  var drag=null,relInit=false,lastSent=null;
+  var PAD=4,GAP=4;
+  var dotDir='',dotT=0,lastTs=0;
+
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+  function refreshGeo(){
+    var W=stage.clientWidth||318,H=stage.clientHeight||150;
+    if(W<20)return;
+    var nw=nodeSelf.offsetWidth||98,nh=nodeSelf.offsetHeight||42;
+    var cw=(W-2*PAD-2*GAP)/3,ch=(H-2*PAD-2*GAP)/3;
+    geo={W:W,H:H,nw:nw,nh:nh,cw:cw,ch:ch};
+    var svg=$('wires');svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  }
+  function cellPos(col,row){
+    return {x:PAD+col*(geo.cw+GAP)+(geo.cw-geo.nw)/2,y:PAD+row*(geo.ch+GAP)+(geo.ch-geo.nh)/2};
+  }
+  function canonical(){
+    var s=cellPos(1,1);pos.sx=s.x;pos.sy=s.y;
+    var p=cellPos(1+rel.x,1+rel.y);pos.px=p.x;pos.py=p.y;
+  }
+  function paintNodes(){
+    nodeSelf.style.transform='translate('+pos.sx.toFixed(2)+'px,'+pos.sy.toFixed(2)+'px)';
+    nodePeer.style.transform='translate('+pos.px.toFixed(2)+'px,'+pos.py.toFixed(2)+'px)';
+    drawWire();
+  }
+  function drawWire(){
+    var ax=pos.sx+geo.nw/2,ay=pos.sy+geo.nh/2,bx=pos.px+geo.nw/2,by=pos.py+geo.nh/2;
+    [wireBase,wireFlow].forEach(function(l){
+      l.setAttribute('x1',ax.toFixed(1));l.setAttribute('y1',ay.toFixed(1));
+      l.setAttribute('x2',bx.toFixed(1));l.setAttribute('y2',by.toFixed(1));
+    });
+  }
+  function setRel(rx,ry,animate){
+    rx=Math.round(rx);ry=Math.round(ry);
+    rx=clamp(rx,-1,1);ry=clamp(ry,-1,1);
+    if(rx===0&&ry===0){rx=1;ry=0;}
+    rel.x=rx;rel.y=ry;
+    canonical();
+    if(!animate)stage.classList.add('noanim');
+    paintNodes();
+    if(!animate){void stage.offsetWidth;stage.classList.remove('noanim');}
+    updateLabel(rel.x,rel.y);
+  }
+  var NAMES={'-1,-1':'左上方','0,-1':'正上方','1,-1':'右上方','-1,0':'正左侧','1,0':'正右侧','-1,1':'左下方','0,1':'正下方','1,1':'右下方'};
+  var EDGE={'-1,0':'从主屏左边缘进入','1,0':'从主屏右边缘进入','0,-1':'从主屏顶边进入','0,1':'从主屏底边进入',
+    '-1,-1':'左上斜角 · 沿左边缘上半段进入','1,-1':'右上斜角 · 沿右边缘上半段进入',
+    '-1,1':'左下斜角 · 沿左边缘下半段进入','1,1':'右下斜角 · 沿右边缘下半段进入'};
+  // The arrow points along the real shared edge (0deg = right), so the
+  // topology direction and the direction the cursor actually travels agree.
+  var ANGLE={'-1,0':180,'1,0':0,'0,-1':-90,'0,1':90,
+    '-1,-1':-135,'1,-1':-45,'-1,1':135,'1,1':45};
+  function updateLabel(rx,ry){
+    var key=rx+','+ry;
+    var text='对端在'+NAMES[key]+(rx!==0&&ry!==0?'（斜角）':'');
+    var el=$('relText');el.textContent=text;
+    var edge=EDGE[key]||'';
+    el.title=edge+(rx!==0&&ry!==0?' · 边缘进入仅在两屏重叠区段生效':'');
+    var fl=$('flowline');
+    fl.style.setProperty('--dir',(ANGLE[key]||0)+'deg');
+    fl.title=edge?('实际跨屏方向：'+edge):'';
+  }
+  function commitLayout(rx,ry){
+    rx=Math.round(rx);ry=Math.round(ry);
+    if(rx===0&&ry===0){rx=1;ry=0;}
+    rx=clamp(rx,-1,1);ry=clamp(ry,-1,1);
+    setRel(rx,ry,true);
+    lastSent={x:rx,y:ry,t:Date.now()};
+    send('layout',{rx:rx,ry:ry});
+  }
+  function setHot(col,row){
+    cells.forEach(function(c){c.classList.toggle('hot',+c.getAttribute('data-c')===col&&+c.getAttribute('data-r')===row);});
+  }
+  function cellAt(clientX,clientY){
+    var r=stage.getBoundingClientRect();
+    // The whole UI is scaled by .zoomwrap; convert viewport coordinates back
+    // into the stage's unscaled layout pixels before resolving the grid cell.
+    var sx=r.width/(stage.clientWidth||geo.W),sy=r.height/(stage.clientHeight||geo.H);
+    var x=(clientX-r.left)/(sx||1),y=(clientY-r.top)/(sy||1);
+    var col=clamp(Math.floor((x-PAD+GAP/2)/(geo.cw+GAP)),0,2);
+    var row=clamp(Math.floor((y-PAD+GAP/2)/(geo.ch+GAP)),0,2);
+    return {c:col,r:row};
+  }
+  function startDrag(e){
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    if(drag||!relInit)return;
+    e.preventDefault();
+    try{nodePeer.setPointerCapture(e.pointerId);}catch(err){}
+    drag={id:e.pointerId,c:1+rel.x,r:1+rel.y};
+    nodePeer.classList.add('dragging');
+    stage.classList.add('dragging');
+  }
+  function moveDrag(e){
+    if(!drag||e.pointerId!==drag.id)return;
+    e.preventDefault();
+    var cell=cellAt(e.clientX,e.clientY);
+    if(cell.c===1&&cell.r===1)return;
+    if(cell.c===drag.c&&cell.r===drag.r)return;
+    drag.c=cell.c;drag.r=cell.r;
+    var p=cellPos(cell.c,cell.r);pos.px=p.x;pos.py=p.y;
+    paintNodes();
+    setHot(cell.c,cell.r);
+    updateLabel(cell.c-1,cell.r-1);
+  }
+  function endDrag(e){
+    if(!drag)return;
+    if(e&&e.pointerId!==undefined&&e.pointerId!==drag.id)return;
+    var c=drag.c,r=drag.r;
+    drag=null;
+    nodePeer.classList.remove('dragging');
+    stage.classList.remove('dragging');
+    setHot(-1,-1);
+    commitLayout(c-1,r-1);
+  }
+  function keyMove(e){
+    var k=e.key;
+    if(k!=='ArrowLeft'&&k!=='ArrowRight'&&k!=='ArrowUp'&&k!=='ArrowDown')return;
+    e.preventDefault();
+    var rx=rel.x,ry=rel.y;
+    if(k==='ArrowLeft')rx-=1;else if(k==='ArrowRight')rx+=1;
+    else if(k==='ArrowUp')ry-=1;else if(k==='ArrowDown')ry+=1;
+    if(rx===0&&ry===0)return;
+    commitLayout(rx,ry);
+  }
+  nodePeer.addEventListener('pointerdown',startDrag);
+  window.addEventListener('pointermove',moveDrag,{passive:false});
+  window.addEventListener('pointerup',endDrag);
+  window.addEventListener('pointercancel',endDrag);
+  nodePeer.addEventListener('keydown',keyMove);
+  nodeSelf.addEventListener('keydown',keyMove);
+  $('grid').addEventListener('click',function(e){
+    var cell=e.target.closest('.cell');if(!cell)return;
+    var c=+cell.getAttribute('data-c'),r=+cell.getAttribute('data-r');
+    if(c===1&&r===1)return;
+    commitLayout(c-1,r-1);
+  });
+  $('resetLayout').onclick=function(){commitLayout(1,0);};
+
+  /* flowing dot along the link */
+  function frame(ts){
+    var dt=lastTs?Math.min(60,ts-lastTs):16;lastTs=ts;
+    if(dotDir){
+      dotT=(dotT+dt/1500)%1;
+      var t=dotDir==='rev'?1-dotT:dotT;
+      var ax=pos.sx+geo.nw/2,ay=pos.sy+geo.nh/2,bx=pos.px+geo.nw/2,by=pos.py+geo.nh/2;
+      flowDot.setAttribute('cx',(ax+(bx-ax)*t).toFixed(1));
+      flowDot.setAttribute('cy',(ay+(by-ay)*t).toFixed(1));
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- frameless window controls ---------- */
+  $('minBtn').onclick=function(){send('minwin',null);};
+  $('closeBtn').onclick=function(){send('closewin',null);};
+  $('topbar').addEventListener('pointerdown',function(e){
+    if(e.button!==0||e.target.closest('.wbtn'))return;
+    send('dragwin',null);
+  });
+
+  /* ---------- buttons & switches ---------- */
+  $('controlBtn').onclick=function(){send('control',null);};
+  $('retryBtn').onclick=function(){send('retry',null);};
+  $('shortcutBtn').onclick=function(){send('shortcut',null);};
+  $('keymapBtn').onclick=function(){send('shortcut',null);};
+  $('shareBtn').onclick=function(){send('share',null);};
+  $('unshareBtn').onclick=function(){send('unshare',null);};
+  $('upBtn').onclick=function(){send('up',null);};
+  $('refreshBtn').onclick=function(){send('refresh',null);};
+  $('downloadBtn').onclick=function(){send('download',null);};
+  $('gainDown').onclick=function(){send('gain',-5);};
+  $('gainUp').onclick=function(){send('gain',5);};
+  $('copyDiagBtn').onclick=function(){send('copyDiag',null);};
+  $('openLogBtn').onclick=function(){send('openLog',null);};
+  $('openInboxBtn').onclick=function(){send('openInbox',null);};
+  $('clearTasks').onclick=function(){send('taskClear',null);};
+  $('deviceXfer').onclick=function(){switchPage('files');};
+  $('pickBtn').onclick=function(){
+    if(!lastState||!lastState.ready){window.__toast('等待对端连接后即可发送');return;}
+    send('pick',null);
+  };
+  $('dropzone').onclick=function(){
+    if(!lastState||!lastState.ready){window.__toast('等待对端连接后即可发送');return;}
+    send('pick',null);
+  };
+
+  /* whole-window file drag & drop */
+  var dragDepth=0;
+  function hasFiles(e){var t=e.dataTransfer&&e.dataTransfer.types;if(!t)return false;for(var i=0;i<t.length;i++)if(t[i]==='Files')return true;return false;}
+  window.addEventListener('dragenter',function(e){if(!hasFiles(e))return;e.preventDefault();dragDepth++;$('dropMask').classList.add('on');});
+  window.addEventListener('dragover',function(e){if(!hasFiles(e))return;e.preventDefault();});
+  window.addEventListener('dragleave',function(e){if(!hasFiles(e))return;e.preventDefault();dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)$('dropMask').classList.remove('on');});
+  window.addEventListener('drop',function(e){
+    if(!hasFiles(e))return;
+    e.preventDefault();dragDepth=0;$('dropMask').classList.remove('on');
+    var f=e.dataTransfer.files;if(!f||!f.length)return;
+    if(!lastState||!lastState.ready){window.__toast('等待对端连接后即可发送');return;}
+    var a=[];for(var i=0;i<f.length;i++){if(f[i].path)a.push(f[i].path);}
+    if(a.length)send('dropfiles',a);
+  });
+  $('dropzone').addEventListener('dragenter',function(e){e.preventDefault();$('dropzone').classList.add('over');});
+  $('dropzone').addEventListener('dragleave',function(e){e.preventDefault();$('dropzone').classList.remove('over');});
+  $('dropzone').addEventListener('drop',function(e){e.preventDefault();$('dropzone').classList.remove('over');});
+
+  var SWITCH_KEYS=['sync','fileSync','edge','allowFiles','invertWheel'];
+  Array.prototype.forEach.call(document.querySelectorAll('.switch[data-set]'),function(el){
+    el.onclick=function(){
+      var on=!el.classList.contains('on');
+      el.classList.toggle('on',on);
+      el.setAttribute('aria-checked',on?'true':'false');
+      send('toggle',{key:el.getAttribute('data-set'),on:on});
+    };
+  });
+  function toggleSync(o){
+    SWITCH_KEYS.forEach(function(key){
+      var el=document.querySelector('.switch[data-set="'+key+'"]');
+      if(!el)return;
+      var v=!!o[key];
+      el.classList.toggle('on',v);
+      el.setAttribute('aria-checked',v?'true':'false');
+    });
+  }
+
+  /* ---------- transfer tasks ---------- */
+  var lastTaskSig='',taskRefs={};
+  var DIR_UP='<path d="M12 19V5M6 11l6-6 6 6"/>',DIR_DOWN='<path d="M12 5v14M6 13l6 6 6-6"/>';
+  function taskButton(label,action,id,cls){
+    var b=document.createElement('button');b.className='tbtn '+(cls||'');b.textContent=label;
+    b.setAttribute('data-task-action',action);b.setAttribute('data-task-id',id);return b;
+  }
+  function renderTasks(tasks){
+    tasks=tasks||[];
+    var activeCount=0,queuedCount=0,busyTask=null,finished=false;
+    tasks.forEach(function(t){
+      if(t.status==='active'){activeCount++;if(!busyTask)busyTask=t;}
+      else if(t.status==='queued')queuedCount++;
+      else finished=true;
+    });
+    var badge=$('tabBadge');
+    if(activeCount+queuedCount>0){badge.hidden=false;badge.textContent=activeCount+queuedCount;}else badge.hidden=true;
+    var dx=$('deviceXfer');
+    if(busyTask){
+      dx.classList.add('on');
+      $('xferLabel').textContent=(busyTask.kind==='send'?'正在发送 ':'正在接收 ')+busyTask.name;
+      $('xferPct').textContent=busyTask.pct>=0?Math.round(busyTask.pct)+'%':'';
+      $('xferBar').style.width=(busyTask.pct>=0?busyTask.pct:100)+'%';
+    }else dx.classList.remove('on');
+
+    var sig=tasks.map(function(t){return t.id+':'+t.kind+':'+t.status;}).join('|');
+    var box=$('taskList');
+    if(sig!==lastTaskSig){
+      lastTaskSig=sig;taskRefs={};box.innerHTML='';
+      if(!tasks.length){
+        box.innerHTML='<div class="qempty">暂无传输任务<br><span>拖入文件，或从对端下载文件</span></div>';
+      }else{
+        tasks.forEach(function(t){
+          var row=document.createElement('div');row.className='task '+t.kind+' '+t.status;
+          row.innerHTML='<div class="trow"><span class="tdir'+(t.kind==='recv'?' recv':'')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+(t.kind==='send'?DIR_UP:DIR_DOWN)+'</svg></span><div class="tmain"><div class="tname"></div><div class="tsub"></div></div><span class="tpct"></span><div class="tact"></div></div><div class="tbar"><i></i></div>';
+          row.querySelector('.tname').textContent=t.name||'未命名';
+          row.querySelector('.tname').title=t.name||'';
+          var act=row.querySelector('.tact');
+          if(t.canCancel)act.appendChild(taskButton('取消','cancel',t.id,'warn'));
+          if(t.canRetry)act.appendChild(taskButton('重试','retry',t.id));
+          if(t.canRemove)act.appendChild(taskButton('移除','remove',t.id));
+          box.appendChild(row);
+          taskRefs[t.id]={row:row,sub:row.querySelector('.tsub'),pct:row.querySelector('.tpct'),bar:row.querySelector('.tbar'),barFill:row.querySelector('.tbar > i')};
+        });
+      }
+    }
+    tasks.forEach(function(t){
+      var r=taskRefs[t.id];if(!r)return;
+      r.row.className='task '+t.kind+' '+t.status;
+      r.sub.textContent=t.detail||'';
+      r.sub.title=t.detail||'';
+      r.pct.textContent=t.status==='active'?(t.pct>=0?Math.round(t.pct)+'%':''):(t.status==='done'?(t.verified?'已校验':'100%'):(t.status==='failed'?'失败':(t.status==='canceled'?'已取消':'')));
+      var indeterminate=t.status==='active'&&t.pct<0;
+      r.bar.classList.toggle('indet',indeterminate);
+      r.barFill.style.width=indeterminate?'100%':(t.pct<0?0:t.pct)+'%';
+    });
+    $('taskCount').textContent=(activeCount||queuedCount)?((activeCount?activeCount+' 个进行中':'')+(activeCount&&queuedCount?' · ':'')+(queuedCount?queuedCount+' 个等待':'')):(tasks.length?'全部结束':'空闲');
+    $('clearTasks').disabled=!finished;
+  }
+  $('taskList').addEventListener('click',function(e){
+    var b=e.target.closest('[data-task-action]');if(!b)return;
+    var id=+b.getAttribute('data-task-id');var act=b.getAttribute('data-task-action');
+    if(act==='cancel')send('taskCancel',{id:id});
+    else if(act==='retry')send('taskRetry',{id:id});
+    else if(act==='remove')send('taskRemove',{id:id});
+  });
+
+  /* ---------- remote file list ---------- */
+  var selIndex=-1,lastFilesSig='',lastFiles=[];
+  var IC_DIR='<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>';
+  var IC_FILE='<path d="M6 2.5h7.5L18 7v14.5H6zM13.5 2.5V7H18"/>';
+  window.__files=function(a,b){
+    var list,path;
+    if(a&&typeof a==='object'&&!Array.isArray(a)&&a.list!==undefined){list=a.list;path=a.path;}
+    else{list=a;path=b;}
+    list=list||[];
+    path=path||'等待对端连接';
+    var sig=path+'|'+list.map(function(it){return (it.dir?'d':'f')+':'+it.name+':'+it.size;}).join('|');
+    if(sig===lastFilesSig)return;
+    lastFilesSig=sig;lastFiles=list;selIndex=-1;
+    $('filePath').textContent=path;$('filePath').title=path;
+    $('remoteMeta').textContent=list.length?(list.length+' 项 · 双击打开'):'';
+    var box=$('fileList');
+    $('downloadBtn').disabled=true;
+    if(!list.length){
+      var noReady=!lastState||!lastState.ready||path.indexOf('等待')===0;
+      var denied=path.indexOf('未共享')>=0||path.indexOf('不可访问')>=0;
+      box.innerHTML='<div class="empty">'+(noReady?'连接后可浏览对端共享的文件<br>双击文件夹打开，双击文件下载':(denied?'对端未共享目录，或当前目录不可访问':'此目录为空'))+'</div>';
+      return;
+    }
+    box.innerHTML='';
+    list.forEach(function(it,idx){
+      var row=document.createElement('div');row.className='frow'+(it.dir?' dir':'');
+      row.innerHTML='<svg class="fic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+(it.dir?IC_DIR:IC_FILE)+'</svg><span class="fname"></span><span class="fsize"></span>'+(it.dir?'<svg class="fchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>':'');
+      row.querySelector('.fname').textContent=it.name;
+      row.querySelector('.fname').title=it.name;
+      row.querySelector('.fsize').textContent=it.dir?'文件夹':it.size;
+      row.onclick=function(){
+        selIndex=idx;
+        Array.prototype.forEach.call(box.querySelectorAll('.frow'),function(x){x.classList.remove('sel');});
+        row.classList.add('sel');
+        $('downloadBtn').disabled=false;
+        send('filesel',idx);
+      };
+      row.ondblclick=function(){send('fileopen',{index:idx,dir:!!it.dir});};
+      box.appendChild(row);
+    });
+  };
+
+  /* ---------- state from host ---------- */
+  window.__state=function(s){
+    lastState=s;
+    /* header */
+    var ts=$('topState');ts.textContent=s.state||'';ts.title=s.state||'';
+    var lvl=s.ready?'ok':(s.recovering||s.online?'warn':(s.cable?'warn':'danger'));
+    $('connPill').className='pill '+lvl;
+    $('topDot').className='dot '+lvl;
+    $('pillTxt').textContent=s.ready?'已连接':(s.recovering?'重连中':(s.online?'握手中':(s.cable?'等待对端':'未连接')));
+
+    /* device nodes */
+    $('selfName').textContent=s.selfName||'本机';
+    $('selfName').title=s.selfName||'本机';
+    var selfOn=!!(s.ready||s.online);
+    $('selfState').className='st '+(selfOn?'ok':'');
+    $('selfState').innerHTML='<i class="dot '+(selfOn?'ok':'')+'"></i><span>'+(s.ready?'对拷线已连接':(s.online?'正在握手':(s.cable?'已检测到对拷线':'检测中')))+'</span>';
+    var peerName=s.ready?(s.peerName||'对端'):'对端';
+    $('peerName').textContent=peerName;$('peerName').title=peerName;
+    $('peerState').className='st '+(s.ready?'ok':'');
+    $('peerState').innerHTML='<i class="dot '+(s.ready?'ok':'')+'"></i><span>'+(s.ready?'已连接':(s.online?'握手中':'等待连接'))+'</span>';
+    nodePeer.classList.toggle('offline',!s.ready);
+    nodeSelf.classList.toggle('active',!!s.selfActive);
+    nodePeer.classList.toggle('active',!!s.peerActive);
+    stage.classList.toggle('connected',!!s.connected);
+    stage.setAttribute('data-ctrl',s.selfActive?'fwd':(s.peerActive?'rev':''));
+    var dir=s.selfActive?'fwd':(s.peerActive?'rev':'');
+    if(dir!==dotDir){dotDir=dir;dotT=0;}
+    var fl=$('flowline');fl.classList.toggle('on',!!s.selfActive);fl.classList.toggle('rev',!!s.peerActive);
+    $('flowLabel').textContent=s.flowLabel||'等待连接';
+
+    /* control button */
+    var b=$('controlBtn');
+    b.textContent=s.controlText||'请求控制对端';b.disabled=!s.controlEnabled;
+    b.className='bigbtn'+(s.give?' give':'');
+    var rb=$('retryBtn');
+    rb.disabled=!!s.ready;
+    rb.textContent=s.occupied?'退出原厂共享':(s.recovering?'立即重连':'立即重试');
+
+    /* capabilities */
+    var ck=$('capKey');ck.textContent=s.capKey||'未接管';
+    ck.className='cv'+(s.capKey&&s.capKey.indexOf('未接管')<0&&s.capKey.indexOf('等待')<0?' on':'');
+    $('capKeys').textContent=s.keymap||'Windows 习惯';
+    $('capKeys').title=s.keymap||'';
+    $('gainText').textContent=s.gain+'%';
+    toggleSync(s);
+    var an=$('authNote');
+    if(!s.ready){an.textContent='等待连接';an.className='subnote';}
+    else if(s.peerAuthorized){an.textContent=s.peerFileClip?'对端已授权 · 权限正常':'对端已授权 · 文件剪贴板未开';an.className='subnote ok';}
+    else{an.textContent='对端待授权辅助功能';an.className='subnote warn';}
+    an.title=an.textContent;
+
+    /* files page */
+    var sp=$('sharePath');sp.textContent=s.sharePath||'本机未共享目录';sp.title=s.sharePath||'';
+    var st=$('shareTag');
+    if(s.sharing){st.textContent=s.shareActive?'共享中':'已暂停';st.className='tag '+(s.shareActive?'ok':'warn');}
+    else{st.textContent='未共享';st.className='tag off';}
+    $('unshareBtn').style.display=s.sharing?'':'none';
+    $('shareBtn').style.display=s.sharing?'none':'';
+    var dz=$('dropzone');dz.classList.toggle('disabled',!s.ready);
+    var dl=$('downloadBtn');
+    if(dl.disabled!==!(s.ready&&selIndex>=0))dl.disabled=!(s.ready&&selIndex>=0);
+
+    /* transfers */
+    renderTasks(s.tasks);
+
+    /* diagnostics */
+    var head,sub,lv;
+    if(s.ready){head='连接正常';lv='ok';}
+    else if(s.recovering){head='连接已中断 · 自动重连中';lv='warn';}
+    else if(s.occupied){head='USB 接口被占用';lv='danger';}
+    else if(s.online){head='正在握手';lv='warn';}
+    else if(s.cable){head='已检测到对拷线 · 等待对端';lv='warn';}
+    else{head='未检测到对拷线';lv='danger';}
+    $('diagDot').className='bigdot '+lv;
+    $('diagHead').textContent=head;
+    $('diagSub').textContent=s.state||'';
+    var dpt=$('diagProtoTag');dpt.textContent=s.peerV2?'LB6':'LB5 兼容';dpt.className='tag '+(s.peerV2?'ok':'off');
+    $('diagInput').textContent=s.peerActive?'对端 → 本机':(s.selfActive?'本机 → 对端':(s.ready?'就绪':'—'));
+    var clip=[];if(s.sync)clip.push('文本');if(s.fileSync)clip.push('文件');
+    $('diagClip').textContent=clip.length?clip.join(' + '):'关闭';
+    $('diagFiles').textContent=s.ready?'双通道就绪':'—';
+    $('diagFault').textContent=s.fault||'本次运行暂无中断';
+    $('diagState').textContent=s.diagState||'—';
+    $('diagProto').textContent=s.diagProto||'—';
+    $('diagCoord').textContent=s.coord||'—';
+    $('diagLink').textContent=s.diagLink||'—';
+    $('diagPerm').textContent=s.shareActive?'允许访问共享目录':'未开放共享访问';
+    $('diagFault2').textContent=s.fault||'本次运行暂无中断';
+    $('inputSummary').textContent=s.inputSummary||'—';
+
+    /* relative layout */
+    if(!drag&&typeof s.relX==='number'&&typeof s.relY==='number'){
+      var sx=Math.round(s.relX),sy=Math.round(s.relY);
+      if(!relInit){relInit=true;setRel(sx,sy,false);}
+      var stale=lastSent&&(Date.now()-lastSent.t<900)&&(lastSent.x!==sx||lastSent.y!==sy);
+      if(!stale&&(sx!==rel.x||sy!==rel.y))setRel(sx,sy,true);
+    }
+  };
+
+  /* ---------- boot ---------- */
+  refreshGeo();
+  setRel(rel.x,rel.y,false);
+  window.addEventListener('resize',function(){
+    refreshGeo();
+    if(!drag)setRel(rel.x,rel.y,false);
+  });
+  if(window.ResizeObserver){new ResizeObserver(function(){refreshGeo();if(!drag)setRel(rel.x,rel.y,false);}).observe(stage);}
+  send('ui',{w:window.innerWidth,h:window.innerHeight,dpr:window.devicePixelRatio||1});
+})();
+</script>
+</body>
+</html>

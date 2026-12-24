@@ -1,0 +1,56 @@
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using System.ComponentModel;
+public static class Probe {
+ [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode)]
+ static extern uint CM_Get_Device_Interface_List_SizeW(out uint n,ref Guid g,string id,uint flags);
+ [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode)]
+ static extern uint CM_Get_Device_Interface_ListW(ref Guid g,string id,[Out] char[] data,uint n,uint flags);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+ static extern SafeFileHandle CreateFileW(string path,uint access,uint share,IntPtr sa,uint creation,uint attr,IntPtr template);
+ [DllImport("winusb.dll",SetLastError=true)]
+ static extern bool WinUsb_Initialize(SafeFileHandle file,out IntPtr usb);
+ [DllImport("winusb.dll")] static extern bool WinUsb_Free(IntPtr usb);
+ [StructLayout(LayoutKind.Sequential,Pack=1)]
+ struct Descriptor {public byte len,type,num,alt,count,cls,sub,proto,str;}
+ [StructLayout(LayoutKind.Sequential)]
+ struct Pipe {public int type;public byte id;public ushort size;public byte interval;}
+ [DllImport("winusb.dll",SetLastError=true)]
+ static extern bool WinUsb_QueryInterfaceSettings(IntPtr usb,byte alt,out Descriptor desc);
+ [DllImport("winusb.dll",SetLastError=true)]
+ static extern bool WinUsb_QueryPipe(IntPtr usb,byte alt,byte index,out Pipe pipe);
+ static void Check(bool ok,string step){
+  if(!ok){int code=Marshal.GetLastWin32Error();throw new Exception(step+" error "+code+" "+new Win32Exception(code).Message);}
+ }
+ public static void Run(){
+  Guid g=new Guid("BC103702-DD72-406f-9B28-95C868337B59");
+  uint n; uint r=CM_Get_Device_Interface_List_SizeW(out n,ref g,null,0);
+  if(r!=0 || n<2)throw new Exception("Device list unavailable: "+r);
+  char[] a=new char[n];
+  r=CM_Get_Device_Interface_ListW(ref g,null,a,n,0);
+  if(r!=0)throw new Exception("Device list error "+r);
+  string path=null;
+  foreach(string p in new string(a).Split('\0')){
+   if(!p.StartsWith(@"\\?\USB#VID_0EA0&PID_7301&MI_05#",StringComparison.OrdinalIgnoreCase))continue;
+   if(path!=null)throw new Exception("Multiple matching cables");
+   path=p;
+  }
+  if(path==null)throw new Exception("No matching cable");
+  Console.WriteLine("Found 0EA0:7301 MI_05");
+  using(SafeFileHandle h=CreateFileW(path,0xc0000000,3,IntPtr.Zero,3,0x40000000,IntPtr.Zero)){
+   Check(!h.IsInvalid,"CreateFile");
+   IntPtr u;Check(WinUsb_Initialize(h,out u),"WinUsb_Initialize");
+   try{
+    Descriptor d;Check(WinUsb_QueryInterfaceSettings(u,0,out d),"QueryInterface");
+    Console.WriteLine("Interface {0} class {1:X2} endpoints {2}",d.num,d.cls,d.count);
+    if(d.num!=5 || d.cls!=255)throw new Exception("Unexpected interface");
+    for(byte i=0;i<d.count;i++){
+     Pipe p;Check(WinUsb_QueryPipe(u,0,i,out p),"QueryPipe");
+     Console.WriteLine("0x{0:X2} {1} {2} packet={3} interval={4}",p.id,(p.id&128)!=0?"IN":"OUT",new string[]{"Control","Iso","Bulk","Interrupt"}[p.type],p.size,p.interval);
+    }
+    Console.WriteLine("OK");
+   }finally{WinUsb_Free(u);}
+  }
+ }
+}

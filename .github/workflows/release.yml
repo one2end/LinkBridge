@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows / build and package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run Windows tests
+        shell: cmd
+        run: call Build.cmd
+
+      - name: Assemble Windows release assets
+        shell: pwsh
+        run: python tools/package_release.py windows --out release
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/LinkBridge-Windows*.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS / build and package
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run macOS offline tests
+        run: bash Mac/build.sh test
+
+      - name: Validate macOS release asset
+        run: python3 tools/package_release.py macos --out release
+
+      - name: Upload macOS release asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release/LinkBridge-Mac.zip
+          if-no-files-found: error
+
+  publish:
+    name: Verify and publish GitHub Release
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download tested platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Add source snapshot and checksums, then verify every asset
+        run: python3 tools/package_release.py finalize --out release --tag "$GITHUB_REF_NAME"
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* \
+              --verify-tag \
+              --title "LinkBridge ${GITHUB_REF_NAME#v}" \
+              --generate-notes
+          fi

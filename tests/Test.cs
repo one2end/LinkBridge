@@ -1,0 +1,237 @@
+﻿using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using System.Threading;
+class Test {
+ [STAThread] static void Main(){
+  try{Bridge.TestProtocol();}
+  catch(Exception e){Console.WriteLine("TEST FAILED "+e.GetType().FullName+": "+e.Message);Console.WriteLine(e.StackTrace);Environment.Exit(1);}
+ }
+}
+partial class Bridge {
+ static string TestTemp(){
+  string root=Path.Combine(Path.GetDirectoryName(typeof(Test).Assembly.Location),"test-tmp");
+  Directory.CreateDirectory(root);return root;
+ }
+ public static void TestProtocol(){
+  using(Bridge app=new Bridge(8,137)){
+   app.inbox=Directory.CreateDirectory(Path.Combine(TestTemp(),Guid.NewGuid().ToString())).FullName;
+   string scope=Directory.CreateDirectory(Path.Combine(app.inbox,"shared")).FullName;
+   string local=Path.Combine(scope,"示例.txt");
+   string outside=Path.Combine(app.inbox,"outside.txt");
+   File.WriteAllText(local,"test");File.WriteAllText(outside,"outside");
+   app.Share(scope);
+   int grant=app.Grant(local);
+   if(app.Resolve(grant)!=local||app.Resolve(999)!=null||Allowed(scope,outside))throw new Exception("Scope validation");
+   app.Share(null);
+   if(app.Resolve(grant)!=null||app.Resolve(0)!=null)throw new Exception("Revocation");
+   File.Delete(local);File.Delete(outside);Directory.Delete(scope);
+   Console.WriteLine("OK share scope and revocation");
+   app.Receive(Frame('P',app.nonce,99),1024);
+   if(app.ready||app.online)throw new Exception();
+   app.Receive(Frame('H',app.nonce,99),1024);
+   if(!app.online||app.ready)throw new Exception();
+   app.Receive(Frame('T',app.nonce,98),1024);
+   if(app.ready)throw new Exception();
+   app.Receive(Frame('T',app.nonce,99),1024);
+   if(!app.ready)throw new Exception();
+   Console.WriteLine("OK both lanes required");
+   int old=app.nonce;
+   app.Send('M',12,5);app.Send('K',65,1);app.Queue(Frame('D'));
+   app.Receive(Frame('Q',99,old),1024);
+   if(!app.stop||app.ready||app.online)throw new Exception("quit not handled");
+   app.ResetSession();
+   if(app.stop||app.nonce!=old||app.peer!=0||app.online||app.ready||app.NextInput()!=null||app.bulk.Count!=0)throw new Exception("session not cleared");
+   // File handshake with the wrong peer id and a quit frame from another session are ignored.
+   app.Receive(Frame('T',app.nonce,99),1024);
+   if(app.ready)throw new Exception("stale file handshake");
+   app.Receive(Frame('H',app.nonce,99),1024);
+   if(!app.online)throw new Exception("heartbeat not accepted");
+   app.Receive(Frame('T',app.nonce,98),1024);
+   if(app.ready)throw new Exception("wrong peer handshake accepted");
+   app.Receive(Frame('T',app.nonce,99),1024);
+   app.Receive(Frame('Q',99,app.nonce^1),1024);
+   if(!app.ready||app.stop)throw new Exception("reconnect");
+   Console.WriteLine("OK reconnect keeps session id, drops queued input and ignores stale frames");
+   app.Receive(Frame('F',123,0,new byte[]{65}),1024);
+   app.Receive(Frame('D',0,0,new byte[]{49}),1024);
+   app.Receive(Frame('U'),1024);
+   if(app.file!=null||File.Exists(app.partialPath))throw new Exception();
+   Console.WriteLine("OK cancelled partial discarded");
+   foreach(string name in new[]{"..","../outside","..\\outside","/absolute",""}){
+    try{SafeLeaf(name);throw new Exception("Unsafe leaf accepted");}catch(InvalidDataException){}
+   }
+   app.FolderFrame('O',"目录");
+   app.FolderFrame('O',"空目录");
+   app.FolderFrame('Z',"");
+   string outer=app.incoming.Peek();
+   string orig=Path.Combine(outer,"样本.txt");
+   File.WriteAllText(orig,"keep");
+   if(app.Destination("样本.txt",false)!=Path.Combine(outer,"样本 (1).txt"))throw new Exception();
+   app.Receive(Frame('F',3,0,new byte[]{65}),1024);
+   app.Receive(Frame('U'),1024);
+   if(app.incoming.Count>0||File.Exists(app.partialPath)||File.ReadAllText(orig)!="keep")throw new Exception();
+   Directory.Delete(outer,true);
+   Console.WriteLine("OK folder cancellation, duplicate names and traversal rejection");
+   var items=new System.Collections.Specialized.StringCollection();
+   items.Add(Path.GetFullPath("Test.cs"));
+   var obj=new System.Windows.Forms.DataObject();obj.SetFileDropList(items);
+   if(!obj.ContainsFileDropList()||obj.GetFileDropList()[0]!=items[0])throw new Exception();
+    app.bindings[67|256]=86|(5<<8);
+    app.MapKey(162,true);
+    if((app.MapKey(67,true)>>8)!=(86|(5<<8)))throw new Exception();
+    app.bindings.Clear();app.downKeys.Clear();app.nativeMode=false;app.trash=true;
+    int[,] common={{67,86},{86,67},{88,88},{65,65},{83,83},{90,90},{70,70}};
+    for(int i=0;i<common.GetLength(0);i++)app.bindings[common[i,0]|256]=common[i,1]|(5<<8);
+    app.MapKey(162,true);
+    for(int i=0;i<common.GetLength(0);i++){
+     int outCode=app.MapKey(common[i,0],true);
+     if((outCode>>8)!=(common[i,1]|(5<<8)))throw new Exception("common shortcut mapping");
+     app.MapKey(common[i,0],false);
+    }
+    app.MapKey(162,false);
+    app.bindings.Clear();
+    app.downKeys.Clear();app.nativeMode=true;
+   if(app.MapKey(46,true)!=3)throw new Exception();
+    Console.WriteLine("OK Windows file drop, custom mapping and native mode");
+    byte[] clip=Encoding.UTF8.GetBytes("双向剪贴板测试 · clipboard round-trip · "+new string('x',2400));
+    app.txt.SetLength(0);
+    for(int i=0;i<clip.Length;i+=1008){int n=Math.Min(1008,clip.Length-i);byte[] a=new byte[n];Buffer.BlockCopy(clip,i,a,0,n);app.Receive(Frame('C',i,i+n==clip.Length?1:0,a),1024);}
+    if(!System.Linq.Enumerable.SequenceEqual(clip,app.txt.ToArray()))throw new Exception("clipboard text reassembly");
+    Console.WriteLine("OK clipboard text multi-frame reassembly ("+clip.Length+" bytes)");
+   for(int i=0;i<10000;i++)app.Send('M',1,-2);
+   app.Send('B',513);app.Send('M',-5,2);
+   byte[] move=app.NextInput();
+   if(move[3]!='M'||BitConverter.ToInt32(move,4)!=10000||BitConverter.ToInt32(move,8)!=-20000||
+      app.NextInput()[3]!='B'||BitConverter.ToInt32(app.NextInput(),4)!=-5||app.NextInput()!=null)throw new Exception();
+   Console.WriteLine("OK motion sum and button order");
+   foreach(int size in new[]{0,1,1008,1009,1048576}){
+    byte[] a=new byte[size];new Random(size).NextBytes(a);
+    app.Receive(Frame('F',size,0,System.Text.Encoding.UTF8.GetBytes("test.txt")),1024);
+    for(int i=0;i<size;i+=1008){
+     byte[] b=new byte[Math.Min(size-i,1008)];
+     Array.Copy(a,i,b,0,b.Length);
+     app.Receive(Frame('D',i/1008,0,b),1024);
+    }
+    using(SHA256 sha=SHA256.Create())app.Receive(Frame('E',0,0,sha.ComputeHash(a)),1024);
+    if(!System.Linq.Enumerable.SequenceEqual(a,File.ReadAllBytes(app.target)))throw new Exception();
+    File.Delete(app.target); Console.WriteLine("OK "+size);
+   }
+   app.Receive(Frame('F',0,0,new byte[]{65}),1024);
+   try{app.Receive(Frame('E',0,0,new byte[32]),1024);throw new Exception();}
+   catch(InvalidDataException){app.Cleanup();}
+   Directory.Delete(app.inbox);Console.WriteLine("OK bad digest rejected");
+   byte[] hb=LinkProtocol.Heartbeat('H',0x12345678,0x87654321,true,true,true,false,"测试设备");
+   uint id,peer;byte ver,caps;string pname;
+   if(!LinkProtocol.ParseHeartbeat(hb,hb[12],out id,out peer,out ver,out caps,out pname)||
+      id!=0x12345678||peer!=0x87654321||ver!=2||pname!="测试设备")throw new Exception("heartbeat v2 round-trip");
+   if(LinkProtocol.Coordinate(9,3,"a","b")!=true||LinkProtocol.Coordinate(3,9,"a","b")!=false||
+      LinkProtocol.Coordinate(7,7,"z","a")!=true||LinkProtocol.Coordinate(7,7,"a","z")!=false)throw new Exception("coordinator election");
+   app.role.Reset(9,"Windows");app.role.OnPeer(3,"Mac",2,caps);
+   if(!app.role.PeerV2||!app.role.IsCoordinator)throw new Exception("role state");
+   Console.WriteLine("OK peer heartbeat v2 and coordinator election");
+   double qx,qy;int ls;double sh;
+   Bridge.SnapGrid(0.2,-0.5,out qx,out qy);if(qx!=0||qy!=-1)throw new Exception("grid snap 1");
+   Bridge.SnapGrid(0.1,0.05,out qx,out qy);if(qx!=1||qy!=0)throw new Exception("grid snap centre falls back to right");
+   Bridge.SnapGrid(-0.8,0.9,out qx,out qy);if(qx!=-1||qy!=1)throw new Exception("grid snap diagonal");
+   Bridge.LayoutGeometry(1,-1,out ls,out sh);if(ls!=0||Math.Abs(sh+0.7)>1e-9)throw new Exception("geometry up-right");
+   Bridge.LayoutGeometry(-1,1,out ls,out sh);if(ls!=1||Math.Abs(sh-0.7)>1e-9)throw new Exception("geometry down-left");
+   Bridge.LayoutGeometry(0,-1,out ls,out sh);if(ls!=2||sh!=0)throw new Exception("geometry up");
+   Bridge.LayoutGeometry(0,1,out ls,out sh);if(ls!=3||sh!=0)throw new Exception("geometry down");
+   Bridge.LayoutGeometry(1,0,out ls,out sh);if(ls!=0||sh!=0)throw new Exception("geometry right");
+   app.side=0;app.edgeShift=0.7;app.returnY=app.EntryCoord(1080,1920,new System.Drawing.Point(500,800));
+   if(app.returnY!=Math.Round(800-0.7*1080))throw new Exception("entry coord shifts with layout offset");
+   app.edgeShift=0;
+   Console.WriteLine("OK 3x3 layout snap, edge geometry and entry offset");
+   // Transfer task model: progress, speed text, receive verification, retry metadata.
+   int tid=app.AddTask(delegate(TransferTask t){t.Kind="send";t.Name="演示.bin";t.Total=2048;t.Done=1024;t.Status="active";t.Speed=2048;});
+   var snap=app.TaskSnapshots();
+   Dictionary<string,object> row=null;foreach(var r in snap)if((int)r["id"]==tid)row=r;
+   if(row==null||(string)row["name"]!="演示.bin"||Math.Abs((double)row["pct"]-50)>0.01||(string)row["speed"]!="2 KB/s"||!(bool)row["canCancel"])throw new Exception("send task snapshot");
+   app.BeginReceiveTask("样本.bin",1000);
+   app.TaskProgress(true,500,1000,4096,50);
+   int rid=app.activeRecvTaskId;
+   if(rid==0)throw new Exception("receive task missing");
+   var rrecv=app.FindTask(rid);
+   if(rrecv.Done!=500||(int)Math.Round(rrecv.Speed)!=4096)throw new Exception("receive progress");
+   app.FinishReceiveTask(true,null);
+   if(rrecv.Status!="done"||!rrecv.Verified||rrecv.Done!=1000)throw new Exception("receive verified state");
+   app.BeginReceiveTask("坏文件.bin",10);int bad=app.activeRecvTaskId;app.FinishReceiveTask(false,"SHA-256 校验失败");
+   if(app.FindTask(bad).Status!="failed")throw new Exception("receive failure state");
+   if(Bridge.FormatSize(1536)!="2 KB"||Bridge.FormatSize(2*1024*1024)!="2.0 MB")throw new Exception("format size");
+   lock(app.taskLock){app.tasks.Clear();}
+   Console.WriteLine("OK transfer task queue, receive verification and formatting");
+   // v2 peer re-handshake during handshake window: new peer ids are adopted,
+   // stale queued heartbeats from a previous attempt don't fail the session.
+   app.ResetSession();
+   byte[] hb1=LinkProtocol.Heartbeat('H',0x1111,(uint)app.nonce,true,true,true,true,"Mac");
+   byte[] hb2=LinkProtocol.Heartbeat('H',0x2222,(uint)app.nonce,true,true,true,true,"Mac");
+   app.Receive(hb1,1024);
+   if(!app.online||app.peer!=0x1111)throw new Exception("v2 heartbeat not accepted");
+   app.Receive(hb2,1024);
+   if(!app.online||app.peer!=0x2222||app.ready)throw new Exception("v2 peer re-handshake not adopted");
+   app.Receive(hb1,1024);
+   if(app.peer!=0x1111)throw new Exception("v2 peer re-handshake reverse order");
+   Console.WriteLine("OK v2 peer re-handshake adopts changed peer id while not ready");
+   // The data-lane T handshake must not pile up while the cable is stalled:
+   // at most one frame per second and never while a frame is still queued.
+   app.ResetSession();
+   long f=System.Diagnostics.Stopwatch.Frequency;
+   app.Receive(Frame('H',app.nonce,99),1024);
+   if(!app.ShouldSendHandshake(f))throw new Exception("handshake not offered");
+   app.lastHandshake=f;
+   if(app.ShouldSendHandshake(f+1)||app.ShouldSendHandshake(2*f-1))throw new Exception("handshake not throttled");
+   if(!app.ShouldSendHandshake(2*f))throw new Exception("handshake not retried");
+   app.Queue(Frame('T'));
+   if(app.ShouldSendHandshake(3*f))throw new Exception("handshake queued on top of a stalled lane");
+   Console.WriteLine("OK data-lane handshake throttled, no queue pile-up");
+   // Permission bits live in the first two body bytes, independent of the
+   // peer name length. A short name ("Mac", 8-byte body) used to be read as
+   // unauthorized, blocking F9 and edge switching forever.
+   app.ResetSession();
+   uint pid=unchecked((uint)app.nonce)^0x5a5a5a5a;
+   byte[] permit=LinkProtocol.Heartbeat('H',pid,(uint)app.nonce,true,true,true,true,"Mac");
+   app.Receive(permit,1024);
+   if(!app.online||!app.permitted||!app.peerFiles)throw new Exception("short-name v2 heartbeat drops permission bits");
+   byte[] deny=LinkProtocol.Heartbeat('H',pid^0x11111111,(uint)app.nonce,false,false,true,false,"MacBook-Pro");
+   app.Receive(deny,1024);
+   if(app.permitted||app.peerFiles)throw new Exception("permission bits not cleared when peer denies");
+   Console.WriteLine("OK v2 heartbeat permission bits independent of peer name length");
+   // A v2 acceptance frame carries session ids, so it must not overwrite the
+   // shared edge or the return slot chosen when the `1` request was sent.
+   app.side=2;app.returnY=555;
+   app.role.Reset(unchecked((uint)app.nonce),"Windows");
+   app.role.OnPeer(3,"Mac",2,0);
+   if(!app.role.BeginRequest(LinkDirection.ToPeer,InputStamp()))throw new Exception("control request not started");
+   app.Receive(Frame('2',0x11110000,0x22222222),1024);
+   if(app.side!=2||app.returnY!=555)throw new Exception("v2 accept frame overwrote layout with session ids");
+   app.active=false;app.role.ClearControl();
+   Console.WriteLine("OK v2 accept frame keeps shared edge and return slot");
+   // Topology direction -> shared edge -> cursor anchor must agree for all four
+   // sides; the anchor sits on that edge, never at the screen centre.
+   var sr=new System.Drawing.Rectangle(0,0,1920,1080);
+   int ds;double dsh;
+   Bridge.LayoutGeometry(1,0,out ds,out dsh);
+   var ar=Bridge.EntryAnchor(ds,sr,540);
+   if(ds!=0||ar.X!=sr.Right-1-30||ar.Y!=540)throw new Exception("right edge anchor");
+   Bridge.LayoutGeometry(-1,0,out ds,out dsh);
+   var al=Bridge.EntryAnchor(ds,sr,540);
+   if(ds!=1||al.X!=30||al.Y!=540)throw new Exception("left edge anchor");
+   Bridge.LayoutGeometry(0,-1,out ds,out dsh);
+   var at=Bridge.EntryAnchor(ds,sr,960);
+   if(ds!=2||at.Y!=30||at.X!=960)throw new Exception("top edge anchor");
+   Bridge.LayoutGeometry(0,1,out ds,out dsh);
+   var ab=Bridge.EntryAnchor(ds,sr,960);
+   if(ds!=3||ab.Y!=sr.Bottom-1-30||ab.X!=960)throw new Exception("bottom edge anchor");
+   app.side=0;app.returnY=540;
+   if(app.AnchorAlong(sr)!=540)throw new Exception("horizontal anchor along");
+   app.side=2;app.returnY=540;
+   if(app.AnchorAlong(sr)!=960)throw new Exception("vertical anchor along conversion");
+   Console.WriteLine("OK topology direction matches shared-edge cursor anchor (4 sides)");
+  }
+ }
+
+}

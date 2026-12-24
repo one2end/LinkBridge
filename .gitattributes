@@ -1,0 +1,30 @@
+* text=auto
+.gitattributes text eol=lf
+.gitignore text eol=lf
+VERSION text eol=lf
+
+# Scripts that are executed directly must keep their native line endings.
+*.cmd text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Text source and documentation is stored as UTF-8 with LF in Git.
+*.c text eol=lf
+*.h text eol=lf
+*.m text eol=lf
+*.cs text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+
+# Binary assets and third-party binaries must never be converted.
+*.png binary
+*.ico binary
+*.icns binary
+*.zip binary
+*.bz2 binary
+*.dll binary
+*.exe binary

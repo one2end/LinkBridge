@@ -1,0 +1,23 @@
+# Internal agent notes (not part of the product source)
+.workbuddy/
+
+# Generated builds, packages and WebView2 runtime state
+dist/
+release/
+*.WebView2/
+test-tmp/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+
+# Local canvas/planning files from desktop tools
+*.miora
+
+# Local environment and editors
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
