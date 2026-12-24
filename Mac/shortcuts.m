@@ -60,11 +60,6 @@ static NSInteger selected;
 @implementation Receiver
 -(void)choose:(NSMenuItem*)item{selected=item.tag;}
 @end
-@interface FlippedDocView:NSView
-@end
-@implementation FlippedDocView
--(BOOL)isFlipped{return YES;}
-@end
 static void press(int vk,int down){
  handle(packet('K',vk,down,NULL,0));
 }
@@ -73,33 +68,26 @@ static void check(int code,CGEventFlags f){
  assert(CGEventGetIntegerValueField(captured,kCGKeyboardEventKeycode)==code);
  assert(CGEventGetFlags(captured)==f);
 }
-static void scrollProbe(NSString *label,BOOL flipped,BOOL visible){
- NSWindow *host=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,320,240) styleMask:visible?NSWindowStyleMaskTitled:0 backing:NSBackingStoreBuffered defer:NO];
- NSView *document=flipped?[[FlippedDocView alloc]initWithFrame:NSMakeRect(0,0,300,3000)]:[[NSView alloc]initWithFrame:NSMakeRect(0,0,300,3000)];
+static void appKitScrollCase(int invert,int sign){
+ // Reuse of one NSScrollView after scrollToPoint can carry AppKit's previous
+ // event state (observed on macOS 15 CI). A fresh offscreen scroll view makes
+ // each direction assertion independent of earlier events and of the desktop.
+ NSWindow *host=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,320,240) styleMask:0 backing:NSBackingStoreBuffered defer:NO];
  NSScrollView *scroller=[[NSScrollView alloc]initWithFrame:host.contentView.bounds];
- scroller.hasVerticalScroller=YES;scroller.autohidesScrollers=NO;scroller.documentView=document;
+ scroller.hasVerticalScroller=YES;
+ scroller.documentView=[[NSView alloc]initWithFrame:NSMakeRect(0,0,300,3000)];
  [host.contentView addSubview:scroller];[host.contentView layoutSubtreeIfNeeded];
- if(visible){[host makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];}
  [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.2]];
- for(int sign=-1;sign<=1;sign+=2){
-  [scroller.contentView scrollToPoint:NSMakePoint(0,1200)];
-  [scroller reflectScrolledClipView:scroller.contentView];
-  [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
-  CGFloat before=scroller.contentView.bounds.origin.y;
-  handle(packet('W',sign*120,0,NULL,0));
-  NSEvent *wheel=[NSEvent eventWithCGEvent:captured];
-  fprintf(stderr,"SCROLL_PROBE %s sign=%d before=%.1f docFlip=%d flipped=%d visible=%d win=%ld active=%d sdy=%.1f dy=%.1f dx=%.1f precise=%d phase=%lu momentum=%lu inv=%d cgPhase=%lld cgMomentum=%lld point=%lld fixed=%lld line=%lld count=%lld\n",
-    label.UTF8String,sign,before,document.isFlipped,scroller.isFlipped,host.isVisible,host.windowNumber,NSApp.isActive,
-    wheel.scrollingDeltaY,wheel.deltaY,wheel.deltaX,wheel.hasPreciseScrollingDeltas,(unsigned long)wheel.phase,(unsigned long)wheel.momentumPhase,wheel.isDirectionInvertedFromDevice,
-    CGEventGetIntegerValueField(captured,kCGScrollWheelEventScrollPhase),CGEventGetIntegerValueField(captured,kCGScrollWheelEventMomentumPhase),
-    CGEventGetIntegerValueField(captured,kCGScrollWheelEventPointDeltaAxis1),CGEventGetIntegerValueField(captured,kCGScrollWheelEventFixedPtDeltaAxis1),
-    CGEventGetIntegerValueField(captured,kCGScrollWheelEventDeltaAxis1),CGEventGetIntegerValueField(captured,kCGScrollWheelEventScrollCount));
-  [scroller scrollWheel:wheel];
-  CGFloat immediate=scroller.contentView.bounds.origin.y-before;
-  [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.15]];
-  CGFloat settled=scroller.contentView.bounds.origin.y-before;
-  fprintf(stderr,"SCROLL_PROBE_RESULT %s sign=%d immediate=%.1f settled=%.1f\n",label.UTF8String,sign,immediate,settled);
- }
+ invertWindowsWheel=invert;
+ [scroller.contentView scrollToPoint:NSMakePoint(0,1200)];
+ [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+ CGFloat before=scroller.contentView.bounds.origin.y;
+ handle(packet('W',sign*120,0,NULL,0));
+ NSEvent *wheel=[NSEvent eventWithCGEvent:captured];
+ assert(wheel.hasPreciseScrollingDeltas&&wheel.scrollingDeltaY==sign*(invert?-36:36));
+ [scroller scrollWheel:wheel];
+ CGFloat change=scroller.contentView.bounds.origin.y-before;
+ assert(change*sign*(invert?-1:1)>0);
  [host orderOut:nil];
 }
 int main(void){@autoreleasepool{
@@ -162,35 +150,12 @@ int main(void){@autoreleasepool{
  handle(packet('W',-10,0,NULL,0));releaseInput();assert(!wheelRemainder);control=YES;
  puts("OK Windows wheel: 24 Mos/mode combinations, both directions, fine deltas and reset");
  legacyWheel=false;pos=CGPointMake(123,234);
- NSWindow *host=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,320,240) styleMask:0 backing:NSBackingStoreBuffered defer:NO];
- NSScrollView *scroller=[[NSScrollView alloc]initWithFrame:host.contentView.bounds];
- scroller.hasVerticalScroller=YES;
- scroller.documentView=[[NSView alloc]initWithFrame:NSMakeRect(0,0,300,3000)];
- [host.contentView addSubview:scroller];[host.contentView layoutSubtreeIfNeeded];
- // Let AppKit finish laying out its offscreen clip view before the first event.
- [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.2]];
  for(int invert=0;invert<=1;invert++){
-  invertWindowsWheel=invert;
   for(int sign=-1;sign<=1;sign+=2){
-   [scroller.contentView scrollToPoint:NSMakePoint(0,1200)];
-   CGFloat before=scroller.contentView.bounds.origin.y;
-   handle(packet('W',sign*120,0,NULL,0));
+   appKitScrollCase(invert,sign);
    assert(capturedTap==kCGHIDEventTap&&CGPointEqualToPoint(CGEventGetLocation(captured),pos));
-   NSEvent *wheel=[NSEvent eventWithCGEvent:captured];
-   assert(wheel.hasPreciseScrollingDeltas&&wheel.scrollingDeltaY==sign*(invert?-36:36));
-   [scroller scrollWheel:wheel];
-   CGFloat change=scroller.contentView.bounds.origin.y-before;
-   CGFloat immediate=change;
-   [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.15]];
-   change=scroller.contentView.bounds.origin.y-before;
-   fprintf(stderr,"AppKit scroll sign=%d invert=%d immediate=%.1f settled=%.1f\n",sign,invert,immediate,change);
-   if(!(change*sign*(invert?-1:1)>0))fprintf(stderr,"AppKit scroll probe failed for sign=%d invert=%d\n",sign,invert);
   }
  }
- scrollProbe(@"offscreen-unflipped",NO,NO);
- scrollProbe(@"offscreen-flipped",YES,NO);
- scrollProbe(@"visible-unflipped",NO,YES);
- scrollProbe(@"visible-flipped",YES,YES);
  invertWindowsWheel=false;
  handle(packet('W',65536-120,0,NULL,0));
  assert([NSEvent eventWithCGEvent:captured].scrollingDeltaY==-36);
