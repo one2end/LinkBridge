@@ -133,6 +133,28 @@ partial class Bridge {
    app.role.Reset(9,"Windows");app.role.OnPeer(3,"Mac",2,caps);
    if(!app.role.PeerV2||!app.role.IsCoordinator)throw new Exception("role state");
    Console.WriteLine("OK peer heartbeat v2 and coordinator election");
+   // Deterministic fuzz: random v2 IDs/capability combinations and names must
+   // round-trip, while corrupt headers/version/name lengths are rejected
+   // instead of indexing past the frame or misreading authorization bits.
+   var fuzz=new Random(20261225);byte[] rnd=new byte[4];
+   for(int fi=0;fi<250;fi++){
+    fuzz.NextBytes(rnd);uint flid=BitConverter.ToUInt32(rnd,0);fuzz.NextBytes(rnd);uint fpid=BitConverter.ToUInt32(rnd,0);
+    bool fa=fuzz.Next(2)==0,fb=fuzz.Next(2)==0,fc=fuzz.Next(2)==0,fd=fuzz.Next(2)==0;
+    int fl=fuzz.Next(0,25);var chars=new char[fl];for(int fj=0;fj<fl;fj++)chars[fj]=(char)('a'+fuzz.Next(26));
+    string fname=new string(chars);
+    byte[] fhb=LinkProtocol.Heartbeat('H',flid,fpid,fa,fb,fc,fd,fname);
+    uint oid,opeer;byte over,ocaps;string oname;
+    if(!LinkProtocol.ParseHeartbeat(fhb,fhb[12],out oid,out opeer,out over,out ocaps,out oname)||
+       oid!=flid||opeer!=fpid||over!=2||ocaps!=LinkProtocol.Capabilities(fa,fb,fc,fd)||oname!=fname)
+     throw new Exception("heartbeat fuzz round-trip "+fi);
+    if(((fhb[16]==1)!=fa)||((fhb[17]==1)!=fb))throw new Exception("heartbeat authorization bits "+fi);
+    byte[] badHb=(byte[])fhb.Clone();badHb[0]=0;if(LinkProtocol.ParseHeartbeat(badHb,badHb[12],out oid,out opeer,out over,out ocaps,out oname))throw new Exception("bad heartbeat magic accepted");
+    badHb=(byte[])fhb.Clone();badHb[18]=9;if(LinkProtocol.ParseHeartbeat(badHb,badHb[12],out oid,out opeer,out over,out ocaps,out oname))throw new Exception("bad heartbeat version accepted");
+    badHb=(byte[])fhb.Clone();if(badHb[12]>=5)badHb[20]=(byte)(badHb[12]-4);if(LinkProtocol.ParseHeartbeat(badHb,badHb[12],out oid,out opeer,out over,out ocaps,out oname))throw new Exception("overlong heartbeat name accepted");
+   }
+   byte[] longName=LinkProtocol.Heartbeat('H',1,2,true,true,true,true,new string('x',220));uint li,lp;byte lv,lc;string ln;
+   if(!LinkProtocol.ParseHeartbeat(longName,longName[12],out li,out lp,out lv,out lc,out ln)||ln!="device")throw new Exception("oversized heartbeat name fallback");
+   Console.WriteLine("OK randomized heartbeat round-trips and malformed rejection");
    double qx,qy;int ls;double sh;
    Bridge.SnapGrid(0.2,-0.5,out qx,out qy);if(qx!=0||qy!=-1)throw new Exception("grid snap 1");
    Bridge.SnapGrid(0.1,0.05,out qx,out qy);if(qx!=1||qy!=0)throw new Exception("grid snap centre falls back to right");
@@ -176,6 +198,11 @@ partial class Bridge {
        uiHtml.IndexOf("driver-missing")<0||uiHtml.IndexOf("updateGuide(s)")<0)
      throw new Exception("wired-link onboarding guide missing");
     Console.WriteLine("OK wired-link guide is embedded with all connection states");
+    if(uiHtml.IndexOf("等待对端连接后即可发送")>=0||uiHtml.IndexOf("加入发送队列")<0)
+     throw new Exception("send entry points still blocked while disconnected");
+    Console.WriteLine("OK file send entry points queue while disconnected");
+    if(Bridge.DataOps!="CFDEALJNGVUTOZ[]")throw new Exception("data-lane whitelist diverged from macOS");
+    Console.WriteLine("OK data-lane opcode whitelist matches macOS");
     // Borderless window sizing and resize grips: a 125% scaled 1920x1080
     // desktop has only 1040 physical px of working height, less than the
     // 998 CSS-px design strip. Fit the first frame and keep all hit zones.
@@ -210,10 +237,61 @@ partial class Bridge {
      app.AddTask(delegate(TransferTask t){t.Kind="recv";t.Name="b";t.Status="queued";});
      app.AddTask(delegate(TransferTask t){t.Kind="send";t.Name="c";t.Status="done";});
     }
-    if(app.ActiveTransferCount()!=2||Bridge.ExitTransferWarning(2).IndexOf("2 个传输任务")<0||Bridge.ExitTransferWarning(2).IndexOf("重新发送")<0)
+    if(app.ActiveTransferCount()!=2||Bridge.ExitTransferWarning(2).IndexOf("2 个传输任务")<0||Bridge.ExitTransferWarning(2).IndexOf("重新添加")<0)
      throw new Exception("active-transfer exit warning");
     lock(app.taskLock){app.tasks.Clear();}
     Console.WriteLine("OK exit warning counts only in-flight transfers");
+    // Offline send queue: local files can be queued before the cable/peer is
+    // ready, must not touch the USB lane yet, and start in order once ready.
+    app.ResetSession();
+    lock(app.taskLock){app.tasks.Clear();}
+    string offFile=Path.Combine(TestTemp(),"offline-queue-"+Guid.NewGuid().ToString("N")+".txt");
+    File.WriteAllText(offFile,"hello wired queue");
+    app.Files(new[]{offFile});
+    int offId=0;
+    lock(app.taskLock){foreach(var t in app.tasks)if(t.Kind=="send"&&t.Paths!=null&&t.Paths.Length==1&&t.Paths[0]==offFile)offId=t.Id;}
+    if(offId==0)throw new Exception("offline send was not queued");
+    TransferTask offTask=app.FindTask(offId);
+    if(offTask.Status!="queued"||offTask.Detail.IndexOf("等待连接后发送")<0||app.busy||app.bulk.Count!=0)
+     throw new Exception("offline task started before link ready");
+    Console.WriteLine("OK local file queues while disconnected without touching USB lane");
+    app.online=true;app.ready=true;app.StartSendWorker();
+    for(int i=0;i<300&&app.FindTask(offId).Status!="done";i++)Thread.Sleep(10);
+    offTask=app.FindTask(offId);
+    if(offTask.Status!="done"||!offTask.Verified)throw new Exception("queued send did not auto-start after ready: "+offTask.Status+" "+offTask.Detail);
+    byte[] qf=null,qd=null,qe=null;
+    bool gotF=app.bulk.TryTake(out qf,1000),gotD=gotF&&app.bulk.TryTake(out qd,1000),gotE=gotD&&app.bulk.TryTake(out qe,1000);
+    if(!gotF||!gotD||!gotE||qf[3]!='F'||qd[3]!='D'||qe[3]!='E')throw new Exception("queued send did not emit F/D/E frames");
+    for(int i=0;i<100&&Interlocked.CompareExchange(ref app.producers,0,0)>0;i++)Thread.Sleep(10);
+    Console.WriteLine("OK queued local file starts when link becomes ready and emits F/D/E");
+    app.ResetSession();lock(app.taskLock){app.tasks.Clear();}
+    int failedId=app.AddTask(delegate(TransferTask t){t.Kind="send";t.Paths=new[]{offFile};t.Scope=null;t.Status="failed";t.Name="retry-me.txt";t.Detail="连接已断开";});
+    app.RetryTransferTask(failedId);
+    bool retryQueued=false;
+    lock(app.taskLock){foreach(var t in app.tasks)if(t.Kind=="send"&&t.Status=="queued"&&t.Name=="retry-me.txt"&&t.Detail.IndexOf("重试 · 等待连接后发送")>=0)retryQueued=true;}
+    if(!retryQueued||app.bulk.Count!=0)throw new Exception("offline retry was not queued for later");
+    Console.WriteLine("OK failed send can be retried into the offline queue");
+    // Link reset keeps only unstarted local sends. Already active work,
+    // clipboard replay and remote-scoped downloads must fail explicitly.
+    app.ResetSession();
+    lock(app.taskLock){app.tasks.Clear();}
+    app.Files(new[]{offFile});
+    int clipId=app.AddTask(delegate(TransferTask t){t.Kind="send";t.Clipboard=true;t.Status="queued";t.Paths=new[]{offFile};t.Scope=null;t.Name="clip-old";});
+    int scopedId=app.AddTask(delegate(TransferTask t){t.Kind="send";t.Status="queued";t.Paths=new[]{offFile};t.Scope="D:\\share";t.Name="scoped-old";});
+    int activeId=app.AddTask(delegate(TransferTask t){t.Kind="send";t.Status="active";t.Paths=new[]{offFile};t.Name="active-old";});
+    int recvId=app.AddTask(delegate(TransferTask t){t.Kind="recv";t.Status="active";t.Name="incoming.bin";});
+    app.ResetSession();
+    TransferTask keepTask=null,clipTask=null,scopedTask=null,activeTask=null,recvTask=null;
+    lock(app.taskLock){foreach(var t in app.tasks){
+     if(t.Kind=="send"&&t.Status=="queued"&&t.Scope==null&&!t.Clipboard)keepTask=t;
+     else if(t.Id==clipId)clipTask=t;else if(t.Id==scopedId)scopedTask=t;else if(t.Id==activeId)activeTask=t;else if(t.Id==recvId)recvTask=t;
+    }}
+    if(keepTask==null||keepTask.Status!="queued"||keepTask.Detail.IndexOf("继续发送")<0)throw new Exception("link reset dropped unstarted local queue");
+    if(clipTask.Status!="failed"||scopedTask.Status!="failed"||activeTask.Status!="failed"||recvTask.Status!="failed")
+     throw new Exception("link reset replayed clipboard/scoped or kept active work alive");
+    if(app.ActiveTransferCount()!=1)throw new Exception("in-flight count after reset");
+    Console.WriteLine("OK link reset keeps unstarted local queue, fails active/clipboard/scoped transfers");
+    app.ResetSession();lock(app.taskLock){app.tasks.Clear();}try{File.Delete(offFile);}catch{}
     // v2 peer re-handshake during handshake window: new peer ids are adopted,
    // stale queued heartbeats from a previous attempt don't fail the session.
    app.ResetSession();

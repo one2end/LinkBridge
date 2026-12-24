@@ -15,7 +15,7 @@ static NSObject *inputLock,*dataLock,*eventLock;
 static CGFloat scale=1,gain=1;
 static CGRect screen;
 static atomic_bool failed,connected,ready,cancelSend;
-#define DATAOPS "CFDEALJNGVUTOZ[]mpduc"
+#define DATAOPS "CFDEALJNGVUTOZ[]"
 static atomic_bool fileEnabled,peerFiles;
 static NSButton *fileBox;
 static NSTextField *linkState;

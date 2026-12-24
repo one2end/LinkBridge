@@ -2,6 +2,7 @@
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
 #include <assert.h>
+#include <string.h>
 static CGEventRef captured;
 static CGEventTapLocation capturedTap;
 static void capture(CGEventTapLocation loc, CGEventRef event){
@@ -123,6 +124,9 @@ int main(void){@autoreleasepool{
 
  control=YES;
  updateWheelPolicy();
+ // Windows and macOS share one data-lane opcode whitelist. Catches accidental
+ // divergence (e.g. legacy mount opcodes) before it tears down a live link.
+ assert(strcmp(DATAOPS,"CFDEALJNGVUTOZ[]")==0);
  printf("Windows wheel automatic environment: invert=%d\n",(int)invertWindowsWheel);
  directWheel=false;
  CGRect area=CGRectMake(100,100,200,200);
