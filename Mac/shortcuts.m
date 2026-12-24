@@ -80,9 +80,9 @@ static void appKitScrollCase(int invert,int sign){
  [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.2]];
  invertWindowsWheel=invert;
  [scroller.contentView scrollToPoint:NSMakePoint(0,1200)];
- // Moving the clip view directly bypasses NSScrollView's scroller state. On
- // runners with persistent (non-overlay) scrollers, omitting this makes the
- // next scrollWheel: jump back to a stale knob position before applying delta.
+ // Moving the clip view directly bypasses NSScrollView's scroller state.
+ // Without this sync, the next scrollWheel: on the macOS 15 runner read a
+ // stale scroll position instead of moving from the requested origin.
  [scroller reflectScrolledClipView:scroller.contentView];
  [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
  CGFloat before=scroller.contentView.bounds.origin.y;
