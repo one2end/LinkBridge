@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build and run Windows tests
         shell: cmd
@@ -30,7 +30,7 @@ jobs:
         run: python tools/package_release.py windows --out release
 
       - name: Upload Windows test package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-windows
           path: release/LinkBridge-Windows*.zip
@@ -42,7 +42,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build and run macOS offline tests
         run: bash Mac/build.sh test
@@ -51,7 +51,7 @@ jobs:
         run: python3 tools/package_release.py macos --out release
 
       - name: Upload macOS test package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-macos
           path: release/LinkBridge-Mac.zip
