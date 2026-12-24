@@ -68,6 +68,32 @@ static void check(int code,CGEventFlags f){
  assert(CGEventGetIntegerValueField(captured,kCGKeyboardEventKeycode)==code);
  assert(CGEventGetFlags(captured)==f);
 }
+static void appKitScrollCase(int invert,int sign){
+ // Reuse of one NSScrollView after scrollToPoint can carry AppKit's previous
+ // event state (observed on macOS 15 CI). A fresh offscreen scroll view makes
+ // each direction assertion independent of earlier events and of the desktop.
+ NSWindow *host=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,320,240) styleMask:0 backing:NSBackingStoreBuffered defer:NO];
+ NSScrollView *scroller=[[NSScrollView alloc]initWithFrame:host.contentView.bounds];
+ scroller.hasVerticalScroller=YES;
+ scroller.documentView=[[NSView alloc]initWithFrame:NSMakeRect(0,0,300,3000)];
+ [host.contentView addSubview:scroller];[host.contentView layoutSubtreeIfNeeded];
+ [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.2]];
+ invertWindowsWheel=invert;
+ [scroller.contentView scrollToPoint:NSMakePoint(0,1200)];
+ // Moving the clip view directly bypasses NSScrollView's scroller state. On
+ // runners with persistent (non-overlay) scrollers, omitting this makes the
+ // next scrollWheel: jump back to a stale knob position before applying delta.
+ [scroller reflectScrolledClipView:scroller.contentView];
+ [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+ CGFloat before=scroller.contentView.bounds.origin.y;
+ handle(packet('W',sign*120,0,NULL,0));
+ NSEvent *wheel=[NSEvent eventWithCGEvent:captured];
+ assert(wheel.hasPreciseScrollingDeltas&&wheel.scrollingDeltaY==sign*(invert?-36:36));
+ [scroller scrollWheel:wheel];
+ CGFloat change=scroller.contentView.bounds.origin.y-before;
+ assert(change*sign*(invert?-1:1)>0);
+ [host orderOut:nil];
+}
 int main(void){@autoreleasepool{
  [NSApplication sharedApplication];
  if(getenv("LB_WINDOW_TEST")){
@@ -128,26 +154,10 @@ int main(void){@autoreleasepool{
  handle(packet('W',-10,0,NULL,0));releaseInput();assert(!wheelRemainder);control=YES;
  puts("OK Windows wheel: 24 Mos/mode combinations, both directions, fine deltas and reset");
  legacyWheel=false;pos=CGPointMake(123,234);
- NSWindow *host=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,320,240) styleMask:0 backing:NSBackingStoreBuffered defer:NO];
- NSScrollView *scroller=[[NSScrollView alloc]initWithFrame:host.contentView.bounds];
- scroller.hasVerticalScroller=YES;
- scroller.documentView=[[NSView alloc]initWithFrame:NSMakeRect(0,0,300,3000)];
- [host.contentView addSubview:scroller];[host.contentView layoutSubtreeIfNeeded];
- // Let AppKit finish laying out its offscreen clip view before the first event.
- [[NSRunLoop mainRunLoop]runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.2]];
  for(int invert=0;invert<=1;invert++){
-  invertWindowsWheel=invert;
   for(int sign=-1;sign<=1;sign+=2){
-   [scroller.contentView scrollToPoint:NSMakePoint(0,1200)];
-   CGFloat before=scroller.contentView.bounds.origin.y;
-   handle(packet('W',sign*120,0,NULL,0));
+   appKitScrollCase(invert,sign);
    assert(capturedTap==kCGHIDEventTap&&CGPointEqualToPoint(CGEventGetLocation(captured),pos));
-   NSEvent *wheel=[NSEvent eventWithCGEvent:captured];
-   assert(wheel.hasPreciseScrollingDeltas&&wheel.scrollingDeltaY==sign*(invert?-36:36));
-   [scroller scrollWheel:wheel];
-   CGFloat change=scroller.contentView.bounds.origin.y-before;
-   fprintf(stderr,"AppKit scroll sign=%d invert=%d change=%.1f\n",sign,invert,change);
-   assert(change*sign*(invert?-1:1)>0);
   }
  }
  invertWindowsWheel=false;
