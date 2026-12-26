@@ -2,6 +2,16 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.5] - 2026-12-26（Windows 控制请求解码与边缘重复请求）
+
+### 修复
+
+- **Windows 对端 `1` 控制请求解码错误**：Windows 发送控制请求的 `1` 帧为 `x=(side<<16)|height`、`y=沿边像素(0..height-1)`；Windows 目标端 `PeerWantsControl` 却把它直接当成 Mac 请求的 `(height, 0..1e6 比例)` 传给 `ReverseFrame('i')`。当 `side` 非 0 时 `x` 超过 `RevMacHeightMax`，真实对端日志出现 `Invalid reverse enter` 并使 OTi 会话断开；`side=0` 也会导致落点错位。
+- 现在 **OTi 2213 Windows 路径**先解析 `side=(x>>16)&3`、`height=x&65535`，验证 `0<=y<height` 后按 `(y*1e6)/(height-1)` 换算比例再调用既有 `ReverseFrame('i')`；普通 7301 路径（Mac 的 `i`/`1` 单位）保持原逻辑。
+- **等待确认时边缘轮询刷屏**：`EnterMac` 在 `role.Phase==Requesting` 时直接返回，避免光标停在边缘时每个 80ms tick 重复 `Note("正在等待对端确认控制请求")` 或重复发请求。F9/按钮仍可发起第一次请求。
+- 真实调试确认 1.5.4 的 `T echo` 已正确入队并进入 OTi 发送批；随后收到的 Windows 控制请求触发 `Invalid reverse enter`，直接证实了上述解析缺陷。版本 1.5.5 修复后需两端同为 1.5.5 再做键鼠注入验收。
+- 单测新增 OTi Windows 控制请求 `1((side<<16)|1080, 540)` 应被接受、进入反控并排队 `2` 确认；核心 `Test.exe` 扩到 **40 项 OK**、`ReverseInputTest.exe` **13 项 OK**。
+
 ## [1.5.4] - 2026-12-26（显式远程控制授权）
 
 ### 新增 / 修复
