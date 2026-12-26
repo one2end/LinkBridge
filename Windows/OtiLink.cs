@@ -12,6 +12,7 @@ partial class Bridge {
   OtiBridge.Session session=null;
   bool opened=false;
   try{
+   OtiBridge.LogSink=Trace;
    session=OtiBridge.Session.Open(root);
    opened=true;
    occupied=false;multipleCables=false;driverMissing=false;deviceSeen=true;cableOpen=true;
@@ -23,6 +24,7 @@ partial class Bridge {
    // own input frames travel through this SCSI tunnel and are injected by the
    // peer's existing input path (no D9 hardware HID reports are sent here).
    var heartbeat=Stopwatch.StartNew();
+   bool txProven=false;
    while(!stop&&!closing){
     List<byte[]> received=session.PollAndRead();
     UpdateOtiRemote(session);
@@ -31,15 +33,12 @@ partial class Bridge {
      if(stop||closing)return opened;
     }
     if(session.LastStatus==0x06||session.LastStatus==0x07){
-     byte[] batch=BuildOtiBatch(heartbeat);
+     byte[] batch=BuildOtiBatch(heartbeat,txProven);
      if(batch!=null){
-      var more=new List<byte[]>();
-      if(!session.TrySend(batch,more))throw new IOException("对端 OTi 桥接离线");
+      bool sent=session.TrySend(batch,delegate(byte[] raw){DispatchOtiPayload(raw);});
       UpdateOtiRemote(session);
-      foreach(byte[] raw in more){
-       DispatchOtiPayload(raw);
-       if(stop||closing)return opened;
-      }
+      if(sent)txProven=true;
+      else if(txProven&&online)throw new IOException("对端 OTi 桥接写入持续失败");
      }
     }
     Thread.Sleep(5);
@@ -62,12 +61,13 @@ partial class Bridge {
   });
  }
 
- byte[] BuildOtiBatch(Stopwatch heartbeat){
+ byte[] BuildOtiBatch(Stopwatch heartbeat,bool includeData){
   var frames=new List<byte[]>();
   if(heartbeat.ElapsedMilliseconds>=300){
    frames.Add(LinkProtocol.Heartbeat('H',unchecked((uint)nonce),unchecked((uint)peer),true,true,sync.Checked,fileSync.Checked,Environment.MachineName));
    heartbeat.Restart();
   }
+  if(!includeData){if(frames.Count==0)return null;return packOtiFrames(frames);}
   while(frames.Count<OtiBridge.MaxLinkFramesPerBlock){
    byte[] urgent=NextInput();if(urgent==null)break;frames.Add(urgent);
   }
@@ -75,6 +75,10 @@ partial class Bridge {
    byte[] data;if(!bulk.TryTake(out data))break;if(data!=null)frames.Add(data);
   }
   if(frames.Count==0)return null;
+  return packOtiFrames(frames);
+ }
+
+ byte[] packOtiFrames(List<byte[]> frames){
   byte[] batch=new byte[frames.Count*OtiBridge.LinkFrameSize];
   for(int i=0;i<frames.Count;i++)Buffer.BlockCopy(frames[i],0,batch,i*OtiBridge.LinkFrameSize,OtiBridge.LinkFrameSize);
   return batch;
