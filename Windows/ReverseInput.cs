@@ -42,7 +42,9 @@ partial class Bridge {
  readonly HashSet<int> reverseKeys=new HashSet<int>(); // non-modifier VKs held by injection
  readonly bool[] reverseButtons=new bool[3];
  double reverseScale=1,reverseRemX,reverseRemY,reversePosX,reversePosY;
+ int reverseGainPercent=100;
  int reverseSide=-1;
+ bool reverseExitArmed;
  long reverseLastFrame;                     // InputStamp() of last accepted i/n/o/v/j
  int reverseLastSide=-1;long reverseLastSideSent;
  int reverseF9Tick;                         // tick of an F9 consumed by the low-level hook
@@ -88,10 +90,10 @@ partial class Bridge {
     reverseLastFrame=InputStamp();
     ReverseMouse(RevWheel,0,0,unchecked((uint)(lines*120)));
    }else if(op=='B'){
-    int button;bool down;
+   int button;bool down;
     if(x==513){button=0;down=true;}else if(x==514){button=0;down=false;}
-    else if(x==515){button=1;down=true;}else if(x==516){button=1;down=false;}
-    else if(x==517){button=2;down=true;}else if(x==518){button=2;down=false;}
+    else if(x==516){button=1;down=true;}else if(x==517){button=1;down=false;}
+    else if(x==519){button=2;down=true;}else if(x==520){button=2;down=false;}
     else return;
     reverseLastFrame=InputStamp();ReverseButtonLocked(button,down);
    }else if(op=='K'){
@@ -120,6 +122,19 @@ partial class Bridge {
  }
  void DispatchReverse(char op,int x,int y,int len){
   if(len!=0)throw new InvalidDataException("Invalid reverse payload");
+  if(cableLink=="OTi 2213"){
+   // Windows↔Windows over OTi already receives on a dedicated tunnel thread.
+   // Apply reverse input in order right here; marshalling every M/K/B frame to
+   // the UI thread adds latency and a high-frequency burst trips the 333 ms
+   // stale-frame guard below, which aborting reverse control looked like the
+   // mouse unexpectedly jumping back to the controller.
+   if(closing||stop||!online)return;
+   lock(reverseLock){
+    try{ReverseFrame(op,x,y,len);}
+    catch(InvalidDataException e){Fail(e.Message);}
+   }
+   return;
+  }
   if(Interlocked.Increment(ref reverseQueued)>128){
    Interlocked.Decrement(ref reverseQueued);
    throw new IOException("反向输入积压，已停止注入");
@@ -235,19 +250,27 @@ partial class Bridge {
   double r=Math.Max(0,Math.Min(RevEnterRatioMax,(double)ratio))/RevEnterRatioMax;
   double px,py;
   int s=side;
+  // Windows→Windows OTi sources park their own cursor 30 px inside the shared
+  // edge and send relative motion. Land the target cursor at the same inset so
+  // moving back toward the edge returns naturally; starting exactly on the edge
+  // would exit on the very first outward step.
+  int inset=cableLink=="OTi 2213"?Math.Max(0,Math.Min(30,Math.Min(w,h)/4)):0;
   // The peer's cursor crosses from its shared edge onto ours; when the two
   // computers are offset (diagonal layout) the landing point shifts with it.
-  if(s==0){px=w-1;py=Math.Round(r*(h-1),MidpointRounding.AwayFromZero)+edgeShift*h;}
-  else if(s==1){px=0;py=Math.Round(r*(h-1),MidpointRounding.AwayFromZero)+edgeShift*h;}
-  else if(s==2){px=Math.Round(r*(w-1),MidpointRounding.AwayFromZero)+edgeShift*w;py=0;}
-  else{px=Math.Round(r*(w-1),MidpointRounding.AwayFromZero)+edgeShift*w;py=h-1;}
+  if(s==0){px=w-1-inset;py=Math.Round(r*(h-1),MidpointRounding.AwayFromZero)+edgeShift*h;}
+  else if(s==1){px=inset;py=Math.Round(r*(h-1),MidpointRounding.AwayFromZero)+edgeShift*h;}
+  else if(s==2){px=Math.Round(r*(w-1),MidpointRounding.AwayFromZero)+edgeShift*w;py=inset;}
+  else{px=Math.Round(r*(w-1),MidpointRounding.AwayFromZero)+edgeShift*w;py=h-1-inset;}
   px=Math.Max(0,Math.Min(w-1,px));py=Math.Max(0,Math.Min(h-1,py));
-  reverseSide=s;reverseScale=(double)h/macHeight;
+  reverseSide=s;
+  reverseScale=cableLink=="OTi 2213"?1.0:(double)h/macHeight;
+  reverseGainPercent=100;
   reverseRemX=reverseRemY=0;
   reversePosX=Math.Max(0,Math.Min(w-1,px));reversePosY=Math.Max(0,Math.Min(h-1,py));
   reverseControl=true;reverseLastFrame=InputStamp();
+  reverseExitArmed=cableLink!="OTi 2213";
   ReverseWarp((int)reversePosX,(int)reversePosY);
-  Trace("reverse enter side="+s+" macH="+macHeight+" scale="+reverseScale.ToString("0.####",System.Globalization.CultureInfo.InvariantCulture));
+  Trace("reverse enter side="+s+" macH="+macHeight+" scale="+reverseScale.ToString("0.####",System.Globalization.CultureInfo.InvariantCulture)+" gain="+reverseGainPercent);
   Note("对端正在控制 Windows · F9 或本地键鼠抢回");
  }
 
@@ -258,7 +281,7 @@ partial class Bridge {
   if(!reverseControl)return;
   ReverseReleaseLocked();
   reverseControl=false;BlockEdge();role.ClearControl();
-  reverseRemX=reverseRemY=0;reverseSide=-1;reverseLastFrame=0;
+  reverseRemX=reverseRemY=0;reverseSide=-1;reverseLastFrame=0;reverseExitArmed=false;
   if(sendZ)Send(role.PeerV2?'3':'z',0,0);
   if(notify)Note("已退出对端控制");
  }
@@ -290,7 +313,8 @@ partial class Bridge {
  void ReverseMoveLocked(int dx,int dy){
   int w,h;ReverseScreenSize(out w,out h);
   double maxStep=Math.Max(w,h)*4.0;
-  double fx=dx*reverseScale+reverseRemX,fy=dy*reverseScale+reverseRemY;
+  double scale=reverseScale*reverseGainPercent/100.0;
+  double fx=dx*scale+reverseRemX,fy=dy*scale+reverseRemY;
   if(fx>maxStep)fx=maxStep;else if(fx<-maxStep)fx=-maxStep;
   if(fy>maxStep)fy=maxStep;else if(fy<-maxStep)fy=-maxStep;
   int ix=(int)Math.Truncate(fx),iy=(int)Math.Truncate(fy);
@@ -300,11 +324,16 @@ partial class Bridge {
   // Only motion that actually heads into/through the exit edge ends the session.
   // Entry parks the cursor exactly on that edge, so pure vertical (side 0/1) or
   // pure horizontal (side 2/3) motion there, or any motion away from it, stays.
-  // Mac→Windows uses absolute edge-exit semantics. Windows→Windows over OTi
-  // sends relative motion while the target cursor starts at the edge, so
-  // treating an ordinary outward move as exit drops control constantly.
-  // On the OTi path an explicit F9 / local input takes control back instead.
-  bool exit=cableLink!="OTi 2213"&&(reverseSide==0?(ix>0&&nx>=w-1):
+  // OTi Windows relative motion starts only 30px inside the target edge.
+  // Arm edge-exit only after the cursor has genuinely travelled into the
+  // target screen; this gives the whole remote screen range and avoids the
+  // first small outward move returning control immediately.
+  if(cableLink=="OTi 2213"&&!reverseExitArmed){
+   double inward=reverseSide==0?w-1-nx:reverseSide==1?nx:reverseSide==2?ny:h-1-ny;
+   double arm=Math.Max(120.0,(reverseSide<2?w:h)*0.08);
+   if(inward>=arm)reverseExitArmed=true;
+  }
+  bool exit=reverseExitArmed&&(reverseSide==0?(ix>0&&nx>=w-1):
            reverseSide==1?(ix<0&&nx<=0):
            reverseSide==2?(iy<0&&ny<=0):
                         (iy>0&&ny>=h-1));
@@ -323,12 +352,22 @@ partial class Bridge {
  }
 
  void ReverseButtonLocked(int button,bool down){
+  Point actual;GetCursorPos(out actual);
   if(reverseButtons[button]==down)return;
   if(down&&!ReversePositionMatches()){
-    misplacedClicks++;
-    ReverseExitLocked(true,false);
+   if(cableLink=="OTi 2213"){
+    // Relative motion can lag the injected absolute cursor by more than the
+    // strict Mac-path tolerance. The user clicks what is actually under the
+    // cursor, so accept and resync our tracked position instead of dropping
+    // the control session on a normal move-then-click.
+    reversePosX=actual.X;reversePosY=actual.Y;
+   }else{
+   Trace("rev button rejected mismatch planned="+(int)reversePosX+","+(int)reversePosY+" actual="+actual.X+","+actual.Y);
+   misplacedClicks++;
+   ReverseExitLocked(true,false);
    UI(delegate{LinkNotice("Windows 光标位置不一致，已拦截点击并归还控制",true);});
-    return;
+   return;
+   }
   }
   reverseButtons[button]=down;
   ReverseMouse(ReverseButtonFlag(button,down),0,0,0);
