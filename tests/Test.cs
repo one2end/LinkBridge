@@ -41,6 +41,11 @@ partial class Bridge {
    app.Receive(Frame('T',app.nonce,99),1024);
    if(!app.ready)throw new Exception();
    Console.WriteLine("OK both lanes required");
+   app.ResetSession();
+   app.Receive(Frame('H',app.nonce,99),1024);
+   app.Receive(Frame('T',99,app.nonce),1024);
+   if(!app.ready)throw new Exception("Windows peer T handshake orientation rejected");
+   Console.WriteLine("OK Windows peer T handshake accepts swapped sender/peer ids");
    int old=app.nonce;
    app.Send('M',12,5);app.Send('K',65,1);app.Queue(Frame('D'));
    app.Receive(Frame('Q',99,old),1024);
