@@ -369,6 +369,7 @@ partial class Bridge {
         if(!on){Interlocked.Increment(ref generation);grants.Clear();ids.Clear();}
         else if(ready)Data('V');
        }else if(key=="invertWheel"){invertWheel=on;SaveSettings();}
+       else if(key=="allowRemote"){allowRemote=on;SaveSettings();}
        else return;
        Trace("WEB toggle applied sync="+sync.Checked+" fileSync="+fileSync.Checked+" edge="+edge.Checked+" allowFiles="+allowFiles+" invertWheel="+invertWheel+" ready="+ready);
        WebPush();
@@ -535,7 +536,7 @@ partial class Bridge {
     {"capKey",capKey},{"capFile",ready?"双向对等":"等待连接"},
     {"gain",(int)gain.Value},
     {"sync",sync.Checked},{"fileSync",fileSync.Checked},{"edge",edge.Checked},
-    {"allowFiles",allowFiles},{"invertWheel",invertWheel},
+    {"allowFiles",allowFiles},{"allowRemote",allowRemote},{"invertWheel",invertWheel},
     {"sharePath",sharedLabel.Text},{"sharing",root!=null},{"shareActive",root!=null&&allowFiles},
     {"peerAuthorized",permitted},{"peerFileClip",peerFiles},
     {"diagState",diagStateText()},

@@ -2,6 +2,15 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.4] - 2026-12-26（显式远程控制授权）
+
+### 新增 / 修复
+
+- **Windows 设备页新增「允许对端控制本机键鼠」开关**：`allowRemote` 之前固定为 `false`、没有 UI 开关也不持久化，导致任何 Windows 目标端的 `PeerWantsControl` 都按设计自动拒绝控制请求（也影响 Mac → Windows 的反向控制入口）。现在在被控端可显式开启，默认仍为关闭；写入 `settings.txt` 的 `allowRemote=1/0`，旧设置文件缺少该字段时保持关闭。
+- WebUI `toggle`、`WebPush` 状态、`SWITCH_KEYS` 同步新开关；HTML 静态断言加入 `data-set="allowRemote"`；单测校验 `SaveSettings/LoadSettings` 往返。
+- 版本 1.5.4，预发布测试版；两端必须同为 1.5.4（1.5.3 已实测双方 ready、剪贴板与文件上传，但无法授权键鼠控制）。
+- 真实验证待进行：被控端打开该开关后，F9 请求 → 对端接受 → 鼠标/键盘注入 → 本地键鼠/F9 抢回 → 释放；以及断线重连。
+
 ## [1.5.3] - 2026-12-26（Windows↔Windows T 确认回发）
 
 ### 修复
