@@ -114,7 +114,7 @@ partial class Bridge {
 
  // Keep injection and edge decisions on the thread that owns the hooks.
  // Reject stale input rather than playing an old click after a modal stall.
- int reverseQueued,reverseAccepted,reverseDeclined,reverseStale,misplacedClicks,captureLosses;
+ int reverseAccepted,reverseDeclined,misplacedClicks,captureLosses;
  const int LinkMouseTag=0x4c423531;
  int wheelSent;
  // Mouse utilities may synthesize WM_MOUSEWHEEL. Only our own injected
@@ -123,42 +123,22 @@ partial class Bridge {
   return msg==522&&forward&&!reverse&&tag!=LinkMouseTag;
  }
  string InputSummary(){
-  return "滚轮发送 "+wheelSent+"   Mac 接管 "+reverseAccepted+" 次   拒绝 "+reverseDeclined+"   过期输入 "+reverseStale+
+  return "滚轮发送 "+wheelSent+"   Mac 接管 "+reverseAccepted+" 次   拒绝 "+reverseDeclined+
          "   拦截错位点击 "+misplacedClicks+"   本机光标偏移 "+captureLosses;
  }
- void DispatchReverse(char op,int x,int y,int len){
+void DispatchReverse(char op,int x,int y,int len){
   if(len!=0)throw new InvalidDataException("Invalid reverse payload");
-  if(cableLink=="OTi 2213"){
-   // Windows↔Windows over OTi already receives on a dedicated tunnel thread.
-   // Apply reverse input in order right here; marshalling every M/K/B frame to
-   // the UI thread adds latency and a high-frequency burst trips the 333 ms
-   // stale-frame guard below, which aborting reverse control looked like the
-   // mouse unexpectedly jumping back to the controller.
-   if(closing||stop||!online)return;
-   lock(reverseLock){
-    try{ReverseFrame(op,x,y,len);}
-    catch(InvalidDataException e){Fail(e.Message);}
-   }
-   return;
-  }
-  if(Interlocked.Increment(ref reverseQueued)>128){
-   Interlocked.Decrement(ref reverseQueued);
-   throw new IOException("反向输入积压，已停止注入");
-  }
-  long sent=InputStamp();int session=nonce;
-  BeginInvoke((Action)delegate{
-   Interlocked.Decrement(ref reverseQueued);
-   if(closing||stop||session!=nonce||!online)return;
-   if(InputStamp()-sent>System.Diagnostics.Stopwatch.Frequency/3){
-    reverseStale++;
-    if(reverseControl)ReverseAbort(true);
-    else if(op=='i')Send('z');
-    return;
-   }
+  if(closing||stop||!online)return;
+  // Apply reverse frames in order on the frame-receiving thread (both the Mac
+  // path and the OTi Windows tunnel). Marshalling each frame through the UI
+  // queue added latency, and its 333 ms stale guard used to abort the whole
+  // reverse session when a scroll or fast-typing burst queued frames up.
+  // None of ReverseFrame needs the UI thread: Note/LinkNotice already marshal.
+  lock(reverseLock){
    try{ReverseFrame(op,x,y,len);}
    catch(InvalidDataException e){Fail(e.Message);}
-  });
- }
+  }
+}
 
  // Shared by the input dispatcher and the offline test receiver.
  void ReverseFrame(char op,int x,int y,int len){
@@ -365,6 +345,7 @@ partial class Bridge {
  void ReverseButtonLocked(int button,bool down){
   Point actual;GetCursorPos(out actual);
   if(reverseButtons[button]==down)return;
+  Trace("rev button b="+button+" down="+down+" pos="+(int)reversePosX+","+(int)reversePosY+" actual="+actual.X+","+actual.Y);
   if(down&&!ReversePositionMatches()){
    if(cableLink=="OTi 2213"){
     // Relative motion can lag the injected absolute cursor by more than the
@@ -401,6 +382,7 @@ void ReverseWheelLocked(int vertical,int horizontal){
 
  void ReverseKeyLocked(int vk,int y){
   int mods=y&14;bool down=(y&1)!=0;
+  Trace("rev key vk="+vk+" y="+y);
   if(vk==0){ReverseApplyModsLocked(mods);return;}
   int own=ReverseModBitForVk(vk);
   if(own!=0){
