@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -342,6 +342,32 @@ partial class Bridge {
   Console.WriteLine("OK inactivity timeout with keepalive refresh, permission revocation");
  }
 
+ static void RevTestWindowsForwardInput(Bridge app,RevLog log){
+  // A second Windows peer sends uppercase forward frames after it accepted our
+  // control request. They must map onto the same local injection/cleanup path.
+  RevReset(app,log);app.side=0;RevEnter(app,720,500000);log.Clear();
+  app.Receive(Frame('M',-20,0),1024);
+  RevCheck(app.reverseControl&&log.Mouse.Count==1&&log.Mouse[0].Flags==(RevMove|RevAbsolute)&&
+   app.reversePosX==1889,"forward M(-20,0) injects an inward absolute mouse move");
+  log.Clear();
+  app.Receive(Frame('B',513,0),1024);app.Receive(Frame('B',514,0),1024);
+  RevCheck(log.Mouse.Count==2&&log.Mouse[0].Flags==RevLeftDown&&log.Mouse[1].Flags==RevLeftUp,
+   "forward B 513/514 injects left button down/up");
+  log.Clear();
+  app.Receive(Frame('W',120,0),1024);
+  RevCheck(log.Mouse.Count==1&&log.Mouse[0].Flags==RevWheel&&log.Mouse[0].Data==120,
+   "forward W 120 injects one wheel notch without double inversion");
+  log.Clear();
+  app.Receive(Frame('K',0x41,1),1024);app.Receive(Frame('K',0x41,0),1024);
+  RevCheck(log.Key.Count==2&&log.Key[0].Vk==0x41&&(log.Key[0].Flags&RevKeyUp)==0&&
+   (log.Key[1].Flags&RevKeyUp)!=0,"forward K maps to local key down/up");
+  app.Receive(Frame('K',0x41,0),1024);
+  RevCheck(log.Key.Count==2,"duplicate key-up is ignored");
+  log.Clear();app.ReverseAbort(false,false);
+  RevCheck(!app.reverseControl&&app.reverseKeys.Count==0,"forward-injected state cleans up on exit");
+  Console.WriteLine("OK Windows-to-Windows forward M/B/W/K injects through reverse input path");
+ }
+
  static void RevTestSideSending(Bridge app,RevLog log){
   RevReset(app,log);app.side=2;
   RevDrainFrames(app);
@@ -538,9 +564,10 @@ partial class Bridge {
    RevTestTimeoutAndRevocation(app,log);
    RevTestSideSending(app,log);
    RevTestHooks(app,log);
-   RevTestValidation(app,log);
-   RevTestGating(app,log);
-   RevTestFailAndClose(app,log); // must run last: queues Q, sets stop
+    RevTestValidation(app,log);
+    RevTestGating(app,log);
+    RevTestWindowsForwardInput(app,log);
+    RevTestFailAndClose(app,log); // must run last: queues Q, sets stop
   }
  }
 }

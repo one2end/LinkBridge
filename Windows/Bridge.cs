@@ -81,7 +81,7 @@ partial class Bridge:Form {
  }
  void LoseForwardCapture(){
   captureLosses++;Release();
-  LinkNotice("鼠标位置已改变，已停止向 Mac 转发输入",true);
+ LinkNotice("鼠标位置已改变，已停止向对端转发输入",true);
  }
 
  readonly List<string> sendFilesOnce=new List<string>();bool sendFileDone;
@@ -235,9 +235,13 @@ partial class Bridge:Form {
      otiCable=oti!=null&&oti.Found;
      if(otiCable){otiDrive=oti.Drive;otiRemoteState=oti.RemoteState;otiFunctionType=oti.FunctionType;}
      else{otiDrive="";otiRemoteState="";otiFunctionType=0;}
-     string msg=occupied?"接口被占用 · 请退出原厂程序":multipleCables?"检测到多根对拷线 · 请只保留一根":otiCable?"已识别 OTi 2213 对拷线 · 专用桥接尚未启用":driverMissing?"已识别对拷线 · 驱动接口未就绪":"未检测到对拷线 · 自动重试中";
+     string msg=occupied?"接口被占用 · 请退出原厂程序":multipleCables?"检测到多根对拷线 · 请只保留一根":otiCable?"已识别 OTi 2213 对拷线 · 正在打开桥接":driverMissing?"已识别对拷线 · 驱动接口未就绪":"未检测到对拷线 · 自动重试中";
      Trace("link scan: "+msg+" ("+e.Message+") oti="+otiCable+" remote="+otiRemoteState+" drive="+otiDrive);
      UI(delegate{state.Text=msg;});
+     // 2213 is a different transport. Once the probe found its virtual CD,
+     // enter the private LinkBridge-over-OTi pump. It stays here waiting for
+     // the peer app to come online instead of rescanning WinUSB every second.
+     if(otiCable&&!closing&&!stop&&OtiConnect(otiDrive))opened=true;
     }
    }
    if(closing)return;
@@ -259,7 +263,7 @@ partial class Bridge:Form {
   Trace("link "+cableLink);
   int t=600;
   foreach(byte ep in new byte[]{input,output,139,10})if(!WinUsb_SetPipePolicy(h,ep,3,4,ref t))throw new Win32Exception();
-  UI(delegate{state.Text="已检测到对拷线 · 等待 Mac";});
+  UI(delegate{state.Text="已检测到对拷线 · 等待对端";});
   Thread writer=new Thread(delegate(){
    try{
     var heartbeat=System.Diagnostics.Stopwatch.StartNew();
@@ -348,10 +352,10 @@ partial class Bridge:Form {
 #if INTEGRATION
   if(op=='Y'){CheckPing(x);return;}
 #endif
-  if(op=='Q'&&online&&x==peer&&y==nonce){Fail("Mac 已退出，等待对端启动");return;}
+  if(op=='Q'&&online&&x==peer&&y==nonce){Fail("对端已退出，等待对端启动");return;}
   if(op=='P'&&x==nonce){
    if(online&&y!=peer){
-    if(ready){Fail("Mac 正在重新建立连接");return;}
+    if(ready){Fail("对端正在重新建立连接");return;}
     peer=y;handshakeStarted=0;role.OnLegacy();
    }else if(!online)peer=y;
    return;
@@ -382,7 +386,7 @@ partial class Bridge:Form {
     Trace("H x="+x+" nonce="+nonce+" y="+y+" peer="+peer+" len="+len);
     permitted=len>=1&&b[16]==1;peerFiles=len>=2&&b[17]==1;
     if(peer!=0&&peer!=y){
-     if(ready)throw new IOException("Mac restarted");
+     if(ready)throw new IOException("对端已重新启动");
      Trace("H1 peer re-handshake old="+peer+" new="+y);
      handshakeStarted=0;
     }
@@ -395,6 +399,11 @@ partial class Bridge:Form {
   if(op=='1'){PeerWantsControl(x,y,len);return;}
   if(op=='2'){PeerAcceptedControl(x,y,len);return;}
   if(op=='3'){PeerReleasedControl(x,y,len);return;}
+  // Windows -> Windows forward input (OTi 2213 tunnel). The accepting Windows
+  // peer already entered reverseControl from the `1` request; map the source's
+  // forward M/W/B/K frames onto the same local-injection primitives used for
+  // reverse input instead of dropping them as Mac-only frames.
+  if(reverseControl&&"MBWK".IndexOf(op)>=0){ForwardToReverse(op,x,y,len);return;}
   if(IsReverseInputOp(op)){ReverseFrame(op,x,y,len);return;}
   if(op=='['){copied=new System.Collections.Specialized.StringCollection();return;}
   if(op==']'){
@@ -419,7 +428,7 @@ partial class Bridge:Form {
    if(y==1){
     string s=Encoding.UTF8.GetString(txt.ToArray());
     Trace("clipboard recv text len="+s.Length);
-    UI(delegate{if(sync.Checked && s.Length>0)try{Clipboard.SetText(s);clip=GetClipboardSequenceNumber();Note("已同步 Mac 文本");}catch{info.Text="剪贴板忙";}});
+    UI(delegate{if(sync.Checked && s.Length>0)try{Clipboard.SetText(s);clip=GetClipboardSequenceNumber();Note("已同步对端文本");}catch{info.Text="剪贴板忙";}});
    }
   }
   if(op=='F'){
@@ -450,7 +459,7 @@ partial class Bridge:Form {
    file.Dispose();File.Move(partialPath,target);file=null;Cleanup();incomingCount++;FinishReceiveTask(true,null);
    if(incoming.Count==0){Data('A');Note("已保存并校验 "+target);}
   }
-  if(op=='A')Note(x==1?"Mac 已保存文件夹":"Mac 已校验并保存文件");
+  if(op=='A')Note(x==1?"对端已保存文件夹":"对端已校验并保存文件");
  }
  // Unified control handshake. `1` asks, `2` accepts, `3` rejects or releases.
  // Legacy i/a/z/X/R frames stay on the old path.
@@ -507,7 +516,7 @@ partial class Bridge:Form {
  }
  void EnterMac(){
   if(!ready||active||reverseControl||stop||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return;
-  if(!permitted){Note("请在 Mac 上开启辅助功能");return;}
+  if(!permitted){Note("对端未授权远程控制");return;}
   Rectangle r=Screen.PrimaryScreen.Bounds;
   returnY=EntryCoord(r.Height,r.Width,Cursor.Position);
   center=EntryAnchor(side,r,AnchorAlong(r));
@@ -521,7 +530,7 @@ partial class Bridge:Form {
   Cursor.Position=center;
   if(!GetCursorPos(out actual)||actual!=center){Note("当前窗口限制了鼠标移动");return;}
   Interlocked.Increment(ref forwardEpoch);active=true;Send('I',r.Height|(side<<16),returnY);Send('S',(int)gain.Value);
-  Note("正在控制 Mac · F9 返回 Windows");
+  Note("正在控制对端 · F9 返回 Windows");
  }
  IntPtr KeyEvent(int c,IntPtr m,IntPtr d){
   if(c>=0){
@@ -618,7 +627,7 @@ partial class Bridge:Form {
   if(cableOpen&&(DateTime.UtcNow-lastTickTrace).TotalSeconds>=1){lastTickTrace=DateTime.UtcNow;Trace("tick online="+online+" ready="+ready+" permitted="+permitted+" edge="+edge.Checked+" peer="+peer+" nonce="+nonce+" active="+active);}
   long stamp=System.Diagnostics.Stopwatch.GetTimestamp();
   if(!recovering&&!tips.Checked&&stamp>=noticeUntil)info.Visible=false;
-  if(online && stamp-Interlocked.Read(ref last)>5*System.Diagnostics.Stopwatch.Frequency){Fail("Mac 超过 5 秒未响应");return;}
+  if(online && stamp-Interlocked.Read(ref last)>5*System.Diagnostics.Stopwatch.Frequency){Fail("对端超过 5 秒未响应");return;}
   if(online&&!ready){
    if(handshakeStarted==0)handshakeStarted=stamp;
    // Do NOT tear down a healthy keyboard/mouse lane just because the peer has
@@ -644,8 +653,8 @@ partial class Bridge:Form {
   }
   if(ready){
    if(!announced){announced=true;retryCount=0;Browse();
-    if(recovering){recovering=false;LinkNotice(permitted?"已恢复连接 · F9 切换键鼠":"文件连接已恢复 · Mac 待授权",false);}
-    else Note(permitted?"双通道已就绪 · F9 切换":"文件已连接，请在 Mac 窗口按引导授权键鼠");}
+    if(recovering){recovering=false;LinkNotice(permitted?"已恢复连接 · F9 切换键鼠":"文件连接已恢复 · 对端待授权",false);}
+    else Note(permitted?"双通道已就绪 · F9 切换":"文件已连接，请在对端窗口按引导授权键鼠");}
    if(!permitted&&active)Release();
    string peerLabel=role.PeerName.Length>0?role.PeerName:"对端";
    state.Text=role.PeerV2
@@ -654,7 +663,7 @@ partial class Bridge:Form {
         !permitted?"已连接 · 对端待授权辅助功能":
         active?"本机键鼠 → "+peerLabel+" · F9 返回":
         hotkeyAvailable?"对等连接 · F9 请求控制":"对等连接 · 点击按钮或移到边缘")
-     : (reverseControl?"Mac 正在控制 Windows · F9 收回":!permitted?"文件已连接 · Mac 待授权辅助功能":active?"正在控制 Mac · F9 返回":hotkeyAvailable?"USB 已连接 · F9 切换到 Mac":"USB 已连接 · 点击按钮或移到边缘");
+     : (reverseControl?"对端正在控制 Windows · F9 收回":!permitted?"文件已连接 · 对端待授权远程控制":active?"正在控制对端 · F9 返回":hotkeyAvailable?"USB 已连接 · F9 切换到对端":"USB 已连接 · 点击按钮或移到边缘");
     if(sendFilesOnce.Count>0&&!sendFileDone&&!busy&&ready){sendFileDone=true;var auto=sendFilesOnce.ToArray();sendFilesOnce.Clear();Files(auto);}
    }
    // Queued local files may have been waiting for the cable/peer. Starting
@@ -669,7 +678,7 @@ partial class Bridge:Form {
    if(Clipboard.ContainsFileDropList()){
     clip=id;
     if(!fileSync.Checked)return;
-    if(!peerFiles){Note("请在 Mac 也勾选文件剪贴板，再复制");return;}
+   if(!peerFiles){Note("请在对端也勾选文件剪贴板，再复制");return;}
     if(busy){Note("文件发送中，完成后请重新复制");return;}
     var list=Clipboard.GetFileDropList();var paths=new string[list.Count];list.CopyTo(paths,0);
     if(paths.Length>0)Files(paths,null,true);
@@ -697,10 +706,10 @@ partial class Bridge:Form {
   string[] startupArgs=Environment.GetCommandLineArgs();
   for(int ai=0;ai<startupArgs.Length-1;ai++)if(startupArgs[ai]=="--send-file"){try{sendFilesOnce.Add(Path.GetFullPath(startupArgs[ai+1]));}catch{}}
   state.SetBounds(20,15,470,30);info.SetBounds(20,193,470,80);
-  sync.Text="同步新复制的纯文本";edge.Text="主屏右缘进入 Mac";
+  sync.Text="同步新复制的纯文本";edge.Text="主屏右缘进入对端";
   sync.SetBounds(20,50,220,32);edge.SetBounds(250,50,230,32);
   Button drop=new Button(){Text="拖入文件或文件夹，点击选择文件",AllowDrop=true};
-  Label speed=new Label(){Text="Mac 鼠标速度 (%) · 100 按屏幕高度匹配"};
+  Label speed=new Label(){Text="对端鼠标速度 (%) · 100 按屏幕高度匹配"};
   speed.SetBounds(20,91,360,30);gain.SetBounds(390,88,100,30);
   string settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LinkBridge");
   string speedFile=Path.Combine(settings,"speed.txt");
@@ -774,7 +783,7 @@ partial class Bridge:Form {
   if(ready)return "ready";
   if(occupied)return "occupied";
   if(multiple)return "multiple-cables";
-  if(oti)return "oti-2213";
+  if(oti&&!cable&&!on&&!ready)return "oti-2213";
   if(driverMissing)return "driver-missing";
   if(on)return "handshaking";
   if(cable)return "waiting-peer";

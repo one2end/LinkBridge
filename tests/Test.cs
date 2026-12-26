@@ -210,6 +210,20 @@ partial class Bridge {
     if(otiProbe==null||(otiProbe.Found&&(otiProbe.Drive.Length<2||otiProbe.RemoteState.Length==0)))
      throw new Exception("OTi 2213 probe result invalid");
     Console.WriteLine("OK OTi 2213 read-only probe returns cable/remote state safely");
+    byte[] otiRaw=new byte[OtiBridge.MaxLinkFramesPerBlock*OtiBridge.LinkFrameSize];
+    for(int i=0;i<otiRaw.Length;i++)otiRaw[i]=(byte)(i*31+7);
+    byte[] otiBlock=OtiBridge.EncodeLinkBridgeBlock(otiRaw,42,17);
+    if(otiBlock.Length!=65536||BitConverter.ToUInt32(otiBlock,0)!=42||BitConverter.ToUInt32(otiBlock,4)!=17||
+       BitConverter.ToUInt32(otiBlock,12)!=1||otiBlock[20]!=OtiBridge.LinkBridgePayloadType)
+     throw new Exception("OTi tunnel block header invalid");
+    for(int i=0;i<20;i++)if(otiBlock[i]!=otiBlock[0xFFEC+i])throw new Exception("OTi tunnel mirror invalid");
+    byte[] otiDecoded=OtiBridge.DecodeLinkBridgeBlock(otiBlock);
+    if(otiDecoded==null||otiDecoded.Length!=otiRaw.Length)throw new Exception("OTi tunnel block did not round-trip");
+    for(int i=0;i<otiRaw.Length;i++)if(otiRaw[i]!=otiDecoded[i])throw new Exception("OTi tunnel payload corrupted");
+    byte[] otiCorrupt=(byte[])otiBlock.Clone();otiCorrupt[0xFFEC]^=0x55;
+    if(OtiBridge.DecodeLinkBridgeBlock(new byte[65536])!=null||OtiBridge.DecodeLinkBridgeBlock(otiCorrupt)!=null)
+     throw new Exception("OTi tunnel accepted empty/corrupt block");
+    Console.WriteLine("OK OTi 2213 tunnel block round-trips and rejects foreign/corrupt blocks");
     // Software & driver deployment: assemble the peer setup folder from a fake
     // current build, copy it, and refuse a recursive copy into the package.
     string fakeSrc=Directory.CreateDirectory(Path.Combine(TestTemp(),"deploy-src-"+Guid.NewGuid().ToString("N"))).FullName;
