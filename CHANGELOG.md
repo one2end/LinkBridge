@@ -9,8 +9,16 @@
 - **Windows 对端 `1` 控制请求解码错误**：Windows 发送控制请求的 `1` 帧为 `x=(side<<16)|height`、`y=沿边像素(0..height-1)`；Windows 目标端 `PeerWantsControl` 却把它直接当成 Mac 请求的 `(height, 0..1e6 比例)` 传给 `ReverseFrame('i')`。当 `side` 非 0 时 `x` 超过 `RevMacHeightMax`，真实对端日志出现 `Invalid reverse enter` 并使 OTi 会话断开；`side=0` 也会导致落点错位。
 - 现在 **OTi 2213 Windows 路径**先解析 `side=(x>>16)&3`、`height=x&65535`，验证 `0<=y<height` 后按 `(y*1e6)/(height-1)` 换算比例再调用既有 `ReverseFrame('i')`；普通 7301 路径（Mac 的 `i`/`1` 单位）保持原逻辑。
 - **等待确认时边缘轮询刷屏**：`EnterMac` 在 `role.Phase==Requesting` 时直接返回，避免光标停在边缘时每个 80ms tick 重复 `Note("正在等待对端确认控制请求")` 或重复发请求。F9/按钮仍可发起第一次请求。
-- 真实调试确认 1.5.4 的 `T echo` 已正确入队并进入 OTi 发送批；随后收到的 Windows 控制请求触发 `Invalid reverse enter`，直接证实了上述解析缺陷。版本 1.5.5 修复后需两端同为 1.5.5 再做键鼠注入验收。
+- 真实调试确认 1.5.4 的 `T echo` 已正确入队并进入 OTi 发送批；随后收到的 Windows 控制请求触发 `Invalid reverse enter`，直接证实了上述解析缺陷。
 - 单测新增 OTi Windows 控制请求 `1((side<<16)|1080, 540)` 应被接受、进入反控并排队 `2` 确认；核心 `Test.exe` 扩到 **40 项 OK**、`ReverseInputTest.exe` **13 项 OK**。
+
+### 真机验收（2026-12-26，两端 1.5.5）
+
+- 两台 Windows（`GEORGEAMD-PC` ↔ `LINK_VEST`）经真实 OTi 2213 线连接；两端均显示“已连接”，本机日志 `online=True ready=True permitted=True peer=-22133754`。
+- 键鼠控制双向通过：本机请求 → 对端接受 → `active=True` 持续多秒，用户确认对端光标/输入有响应，F9 返回后 `active=False`；反向由对端进入时本机日志 `reverse enter side=3 macH=1080 scale=1.3333`、`reverse edge exit side=3`，两端均正常退出。窗口画面显示 v1.5.5、“已连接”、对端已连接/权限正常，且「允许对端控制本机键鼠」开关为开启状态。
+- 文本剪贴板：1.5.3 真机记录 `clipboard send text bytes=32` → `clipboard recv text len=32` → “已同步对端文本”；1.5.5 最终构建再次发送 `LINKBRIDGE-OTI-155-FINAL-20261226`（`clipboard send text bytes=33`）。
+- 文件：1.5.3 真机发送 262,144 字节，1.5.5 关闭重开后自动重连并发送 131,072 字节测试文件；均收到对端 `A` 与“对端已校验并保存文件”。
+- 限制：远端主动发文件到本机（下载/文件浏览）、文件剪贴板、多显示器/高 DPI 键鼠、真实 Explorer 拖放/资源管理器弹窗、部署包对端加载未逐项人工验证；Mos、断点续传、认证/加密、macOS 公证仍未解决。1.5.5 已提升为 latest。
 
 ## [1.5.4] - 2026-12-26（显式远程控制授权）
 
