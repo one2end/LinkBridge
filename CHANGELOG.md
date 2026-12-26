@@ -2,6 +2,19 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.6] - 2026-12-26（OTi 键鼠输入延迟优化）
+
+### 修复
+
+- **Windows 默认 `Sleep` 粒度拖慢输入轮询**：OTi 2213 的 `OtiConnect` 循环原先每轮 `Thread.Sleep(5)`。本机实测 Windows 默认 15.6 ms 计时器粒度下，`Sleep(5)` 平均 **15.54 ms**，连 `Sleep(1)` 也平均 **15.59 ms**；控制端与目标端各叠一层，再叠加 SCSI 轮询/块写入，鼠标/键盘就会呈批次到达、明显卡顿。
+- 在 OTi 会话期间调用 `winmm.timeBeginPeriod(1)`（退出/异常时 `timeEndPeriod(1)` 恢复）；实测 `Sleep(1)`≈**1.79 ms**、`Sleep(2)`≈**2.65 ms**。
+- 输入热态（本机控制 active / 对端反控 reverseControl）轮询间隔降为 **1 ms**；空闲保持 3 ms，降低 CPU 占用。控制模式下两端都需 1.5.6，否则旧端仍 15.6 ms 轮询。
+- 新增 `OtiPollDelayMs(hot)` 断言并入 OTi 隧道测试；`Test.exe` 仍 40 项 OK、`ReverseInputTest.exe` 13 项 OK。
+
+### 状态
+
+- 版本 1.5.6，预发布测试版；需要在真实两端更新后复验控制延迟/手感。功能验收（连接、双向键鼠、剪贴板、文件、重连）仍以 1.5.5 真机记录为基础，本版仅改 OTi 输入轮询等待。
+
 ## [1.5.5] - 2026-12-26（Windows 控制请求解码与边缘重复请求）
 
 ### 修复

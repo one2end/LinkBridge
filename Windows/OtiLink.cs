@@ -2,19 +2,29 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 // LinkBridge over the OTi 2213 opaque SCSI tunnel. Both Windows clients run
 // this same pump; no vendor Go! Bridge login/XML protocol is used. Existing
 // LB5/LB6 frames are packed verbatim into a private one-block OTi payload.
 partial class Bridge {
+ [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
+ [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);
+ internal static int OtiPollDelayMs(bool activeOrReverse){return activeOrReverse?1:3;}
+
  bool OtiConnect(string root){
   OtiBridge.Session session=null;
   bool opened=false;
+  bool fastTimer=false;
   try{
    OtiBridge.LogSink=Trace;
    session=OtiBridge.Session.Open(root);
    opened=true;
+   // Default Windows Sleep granularity measured here was ~15.6 ms even for
+   // Sleep(1); requesting 1 ms shortens the input loop's idle wait, and during
+   // control both ends run with a 1 ms poll delay.
+   fastTimer=timeBeginPeriod(1)==0;
    occupied=false;multipleCables=false;driverMissing=false;deviceSeen=true;cableOpen=true;
    cableLink="OTi 2213";otiCable=true;otiDrive=root;otiFunctionType=session.FunctionType;
    otiRemoteState=session.LastState;
@@ -41,14 +51,17 @@ partial class Bridge {
       else if(txProven&&online)throw new IOException("对端 OTi 桥接写入持续失败");
      }
     }
-    Thread.Sleep(5);
+   Thread.Sleep(OtiPollDelayMs(active||reverseControl));
    }
    return opened;
   }catch(Exception ex){
    Trace("OTi Connect error: "+ex.Message);
    if(opened&&!closing&&!stop)Fail("OTi 2213 连接失败 · "+ex.Message);
    return opened;
-  }finally{if(session!=null)session.Dispose();}
+  }finally{
+   if(fastTimer)timeEndPeriod(1);
+   if(session!=null)session.Dispose();
+  }
  }
 
  void UpdateOtiRemote(OtiBridge.Session session){
