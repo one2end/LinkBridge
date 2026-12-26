@@ -37,8 +37,8 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 <key>CFBundleName</key><string>LinkBridge</string>
 <key>CFBundleIconFile</key><string>LinkBridge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.5.10</string>
-<key>CFBundleShortVersionString</key><string>1.5.10</string>
+<key>CFBundleVersion</key><string>1.5.11</string>
+<key>CFBundleShortVersionString</key><string>1.5.11</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSDownloadsFolderUsageDescription</key><string>保存来自 Windows 的文件</string>
@@ -281,9 +281,14 @@ static void testEdgeEntryAndMotion(void){
  CHECK(sentCount==1);
  CHECK(warpCount==1&&warped[0].x==500&&warped[0].y==400);
  // One centre warp on entry; no cursor resets on the motion path.
+ // The first move event after the warp carries the edge->centre displacement
+ // in its delta fields on macOS; it must be dropped instead of becoming `n`.
  resetCapture();
  feedMove(520,410,YES);
- EXPECT_FRAME(0,'n',20,10);
+ CHECK(sentCount==0);
+ CHECK(warpCount==0);
+ feedMove(530,415,YES);
+ EXPECT_FRAME(0,'n',30,15);
  CHECK(sentCount==1);
  CHECK(warpCount==0);
  resetCapture();
@@ -516,6 +521,8 @@ static void testGatingMutexAndKeepalive(void){
  atomic_store(&ready,true);
  atomic_store(&connected,false);feedMove(520,400,NO);CHECK(sentCount==0);
  atomic_store(&connected,true);
+ feedMove(520,400,YES); // first move that reaches the active branch: warp sample dropped
+ CHECK(sentCount==0);
  feedMove(520,400,YES);
  EXPECT_FRAME(0,'n',20,0);
  CHECK(sentCount==1);
