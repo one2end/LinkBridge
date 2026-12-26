@@ -71,6 +71,39 @@ partial class Bridge {
 
  static bool IsReverseInputOp(char op){return "inovjz".IndexOf(op)>=0;}
 
+ // Windows -> Windows peer: source frames arrive as uppercase M/W/B/K. Reuse
+ // the existing injection primitives (cursor position check, held-key cleanup,
+ // edge exit) so local input can safely take control back at any time.
+ void ForwardToReverse(char op,int x,int y,int len){
+  if(len!=0)throw new InvalidDataException("Invalid forward input payload");
+  lock(reverseLock){
+   if(!reverseControl)return;
+   if(op=='M'){
+    if(x<-RevMoveMax||x>RevMoveMax||y<-RevMoveMax||y>RevMoveMax)throw new InvalidDataException("Invalid forward motion");
+    reverseLastFrame=InputStamp();ReverseMoveLocked(x,y);
+   }else if(op=='W'){
+    if(x==0)return;
+    int lines=x/120;if(lines==0)lines=x>0?1:-1;
+    lines=Math.Max(-RevWheelLinesMax,Math.Min(RevWheelLinesMax,lines));
+    reverseLastFrame=InputStamp();
+    ReverseMouse(RevWheel,0,0,unchecked((uint)(lines*120)));
+   }else if(op=='B'){
+    int button;bool down;
+    if(x==513){button=0;down=true;}else if(x==514){button=0;down=false;}
+    else if(x==515){button=1;down=true;}else if(x==516){button=1;down=false;}
+    else if(x==517){button=2;down=true;}else if(x==518){button=2;down=false;}
+    else return;
+    reverseLastFrame=InputStamp();ReverseButtonLocked(button,down);
+   }else if(op=='K'){
+    if(x<0||x>255)throw new InvalidDataException("Invalid forward key");
+    bool down=(y&1)!=0;
+    reverseLastFrame=InputStamp();
+    if(down){reverseKeys.Add(x);ReverseKey(x,true);}
+    else if(reverseKeys.Remove(x))ReverseKey(x,false);
+   }
+  }
+ }
+
  // Keep injection and edge decisions on the thread that owns the hooks.
  // Reject stale input rather than playing an old click after a modal stall.
  int reverseQueued,reverseAccepted,reverseDeclined,reverseStale,misplacedClicks,captureLosses;
@@ -215,7 +248,7 @@ partial class Bridge {
   reverseControl=true;reverseLastFrame=InputStamp();
   ReverseWarp((int)reversePosX,(int)reversePosY);
   Trace("reverse enter side="+s+" macH="+macHeight+" scale="+reverseScale.ToString("0.####",System.Globalization.CultureInfo.InvariantCulture));
-  Note("Mac 正在控制 Windows · F9 或本地键鼠抢回");
+  Note("对端正在控制 Windows · F9 或本地键鼠抢回");
  }
 
  // Releases everything while reverseControl is still true, so the low-level
@@ -227,7 +260,7 @@ partial class Bridge {
   reverseControl=false;BlockEdge();role.ClearControl();
   reverseRemX=reverseRemY=0;reverseSide=-1;reverseLastFrame=0;
   if(sendZ)Send(role.PeerV2?'3':'z',0,0);
-  if(notify)Note("已退出 Mac 反向控制");
+  if(notify)Note("已退出对端控制");
  }
 
  void ReverseReleaseLocked(){

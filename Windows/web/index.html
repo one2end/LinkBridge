@@ -348,7 +348,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.4.0</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.5.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -434,7 +434,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
             </div>
             <div class="gstep pending">
               <span class="gnum" aria-label="尚未开始">2</span>
-              <div class="gbody"><b>两端都打开 LinkBridge</b><span class="gdesc">macOS 首次使用需在系统设置中允许辅助功能与输入监控。</span></div>
+            <div class="gbody"><b>两端都打开 LinkBridge</b><span class="gdesc">两端请使用同一版本；若连接 Mac，首次使用需在系统设置中允许辅助功能与输入监控。</span></div>
             </div>
             <div class="gstep pending">
               <span class="gnum" aria-label="尚未开始">3</span>
@@ -899,7 +899,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     'handshaking':{tag:'正在握手',tone:'accent',title:'已发现对端，正在建立双通道',steps:['done','current','pending'],
       tip:'已收到对端心跳，正在完成键鼠与文件通道握手。保持线缆连接，几秒内会自动就绪。'},
     'oti-2213':{tag:'OTi 2213',tone:'warn',title:'发现 OTi 2213 专用对拷线',steps:['done','warn','pending'],
-      tip:'这根线使用 USB HID/大容量存储桥接，不是 7301 WinUSB 协议。当前版本已能识别它并读取桥接状态，但完整 OTi 桥接尚未启用。可到「诊断 → 软件与驱动」准备对端安装包、查看原厂光盘。'},
+      tip:'这根线使用 USB HID/大容量存储桥接，不是 7301 WinUSB 协议。LinkBridge 正在打开专用 OTi 桥接；请确认对端也运行同版本的 LinkBridge。若一直停在此页，可到「诊断 → 软件与驱动」准备对端安装包或查看随线光盘。'},
     'recovering':{tag:'正在恢复',tone:'accent',title:'连接中断，正在自动重连',steps:['current','pending','pending'],
       tip:'请确认线缆没有松动，且对端仍在运行。恢复后不会重放旧输入，未完成的文件需要重新发送。'}
   };
@@ -1139,7 +1139,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     var dt=$('driverTag'),ds=$('deploySummary'),cs=$('cableSummary'),tip=$('driverTip');
     if(oti){dt.textContent='OTi 2213';dt.className='tag warn';
       cs.textContent='当前线缆：OTi 2213（'+(s.otiRemoteState||'状态未知')+'）· '+(s.otiDrive||'虚拟光盘未挂载');
-      tip.textContent='OTi 2213 使用系统 HID/大容量存储驱动；当前 LinkBridge 仅识别并探测，完整 OTi 桥接传输尚未启用。可打开随线虚拟光盘查看原厂软件与说明。';
+      tip.textContent='OTi 2213 使用系统 HID/大容量存储驱动；LinkBridge 通过专用 OTi 桥接与本机同版本客户端通信，不需要安装原厂驱动。若对端仍是旧版，可在上方准备对端安装包。';
     }else if(s.ready){dt.textContent='USB 直连';dt.className='tag ok';
       cs.textContent='当前线缆：OTi 7301 · 双通道已就绪';
       tip.textContent='对端也需要同一版本的 LinkBridge。7301 线两端需安装 MI_05 WinUSB 驱动；不要从不可信来源安装驱动。';

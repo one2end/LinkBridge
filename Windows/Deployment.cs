@@ -44,9 +44,9 @@ partial class Bridge {
    +"对拷线说明：\r\n"
    +"- OTi VID_0EA0&PID_7301：这是 LinkBridge 原有的 WinUSB 通道。Windows 需要为接口 MI_05 安装 WinUSB 驱动；\r\n"
    +"  如果被原厂 LinkEngKM / SmartData 等程序占用，请先退出原厂程序。不要从不可信来源安装驱动。\r\n"
-   +"- OTi VID_0EA0&PID_2213：这类线走 USB HID/大容量存储桥接。当前 LinkBridge 能识别并读取其桥接状态，\r\n"
-   +"  但完整的 OTi 桥接传输尚未启用；可先使用随线虚拟光盘中的原厂软件与说明。\r\n"
-   +"  本安装包不包含第三方驱动或原厂软件。\r\n\r\n"
+   +"- OTi VID_0EA0&PID_2213：这类线走 USB HID/大容量存储桥接。LinkBridge 通过专用 OTi 桥接连接两台 Windows，\r\n"
+   +"  两端都需要安装同一版本（1.5.0 或更高）的 LinkBridge；不需要原厂 Go! Bridge 或额外驱动。\r\n"
+   +"  若仍无法连接，可打开随线虚拟光盘查看原厂说明。本安装包不包含第三方驱动或原厂软件。\r\n\r\n"
    +"安全提示：LinkBridge 只应连接自己信任的设备和线缆，当前版本没有设备认证或传输加密。\r\n";
  }
 
