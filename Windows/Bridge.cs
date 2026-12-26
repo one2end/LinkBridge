@@ -470,7 +470,15 @@ partial class Bridge:Form {
    if(role.IsCoordinator){Send('3');return;} // we win; keep our own request
    role.ClearControl();                      // we yield; the peer's 1/2 pair completes
   }
-  lock(reverseLock)ReverseFrame('i',x,y,0);
+  if(cableLink=="OTi 2213"){
+   // Windows peers encode `1` like Windows→Mac: x=(side<<16)|height and
+   // y=pixel along that edge. ReverseFrame('i') expects (height, ratio 0..1e6).
+   int h=x&65535;
+   if(h<1||y<0||y>=h){Send('3');return;}
+   int ratio=(int)Math.Round(1000000.0*y/Math.Max(1,h-1));
+   ratio=Math.Max(0,Math.Min(1000000,ratio));
+   lock(reverseLock)ReverseFrame('i',h,ratio,0);
+  }else lock(reverseLock)ReverseFrame('i',x,y,0);
  }
  void PeerAcceptedControl(int x,int y,int len){
   if(len!=0||role.Phase!=LinkPhase.Requesting||role.Direction!=LinkDirection.ToPeer)return;
@@ -516,6 +524,7 @@ partial class Bridge:Form {
  }
  void EnterMac(){
   if(!ready||active||reverseControl||stop||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return;
+  if(role.Phase==LinkPhase.Requesting)return; // cursor on an edge must not re-request every tick
   if(!permitted){Note("对端未授权远程控制");return;}
   Rectangle r=Screen.PrimaryScreen.Bounds;
   returnY=EntryCoord(r.Height,r.Width,Cursor.Position);

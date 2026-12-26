@@ -69,7 +69,9 @@ partial class Bridge {
   }
   if(!includeData){if(frames.Count==0)return null;return packOtiFrames(frames);}
   while(frames.Count<OtiBridge.MaxLinkFramesPerBlock){
-   byte[] urgent=NextInput();if(urgent==null)break;frames.Add(urgent);
+   byte[] urgent=NextInput();if(urgent==null)break;
+   if(urgent[3]=='T')Trace("OTi batch includes T local="+BitConverter.ToInt32(urgent,4)+" peer="+BitConverter.ToInt32(urgent,8));
+   frames.Add(urgent);
   }
   while(frames.Count<OtiBridge.MaxLinkFramesPerBlock){
    byte[] data;if(!bulk.TryTake(out data))break;if(data!=null)frames.Add(data);

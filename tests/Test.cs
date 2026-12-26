@@ -441,6 +441,15 @@ partial class Bridge {
    app.side=2;app.returnY=540;
    if(app.AnchorAlong(sr)!=960)throw new Exception("vertical anchor along conversion");
    Console.WriteLine("OK topology direction matches shared-edge cursor anchor (4 sides)");
+   app.ResetSession();app.ready=true;app.online=true;app.permitted=true;app.allowRemote=true;
+   app.role.Reset(unchecked((uint)app.nonce),"Windows");app.role.OnPeer(99,"LINK_VEST",2,15);
+   app.reverseTestWidth=1920;app.reverseTestHeight=1080;app.reverseWarpSink=delegate(int x,int y){};
+   app.otiCable=true;app.cableLink="OTi 2213";app.side=2;
+   app.Receive(Frame('1',(1<<16)|1080,540),1024);
+   byte[] acc=app.NextInput();
+   if(!app.reverseControl||acc==null||acc[3]!='2')throw new Exception("OTi Windows control request not accepted");
+   Console.WriteLine("OK OTi Windows control request decodes side/height and accepts");
+   app.ReverseAbort(false,false);app.otiCable=false;app.cableLink="USB";app.allowRemote=false;
   }
  }
 
