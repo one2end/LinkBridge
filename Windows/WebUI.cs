@@ -452,6 +452,21 @@ partial class Bridge {
       if(id>0)UI(delegate{OpenTransferTask(id);});
       break;
     }
+    case "deployPrepare": UI(delegate{
+      string err=PreparePeerSetup();
+      WebToast(err==null?"已准备对端安装包 · 可复制到对端":"准备失败："+err);
+      WebPush();
+    }); break;
+    case "deployCopy": UI(delegate{
+      using(var dlg=new FolderBrowserDialog(){Description="选择目标文件夹（如 U 盘、共享目录或可访问的位置）",ShowNewFolderButton=true})
+       if(dlg.ShowDialog()==DialogResult.OK){
+        string err=CopyPeerSetup(dlg.SelectedPath);
+        WebToast(err==null?"已复制对端安装包 · 可在对端运行 LinkBridge.exe":"复制失败："+err);
+        WebPush();
+       }
+    }); break;
+    case "deployOpen": UI(delegate{string err=OpenDeployFolder();if(err!=null)WebToast(err);}); break;
+    case "cableSoftware": UI(delegate{string err=OpenCableSoftwareFolder();if(err!=null)WebToast(err);}); break;
     case "taskClear": ClearFinishedTasks(); break;
     case "copyDiag": UI(delegate{
       try{
@@ -473,8 +488,9 @@ partial class Bridge {
   try{return Convert.ToDouble(o);}catch{return 0;}
  }
  string DiagSummary(){
-  return "LinkBridge LB6 · "+state.Text+" · issue="+LinkIssueFor(cableOpen,online,ready,recovering,occupied,deviceSeen,driverMissing,multipleCables)+
+  return "LinkBridge LB6 · "+state.Text+" · issue="+LinkIssueFor(cableOpen,online,ready,recovering,occupied,deviceSeen,driverMissing,multipleCables,otiCable)+
    " · online="+online+" ready="+ready+" · usb="+cableLink+" · peer="+(role.PeerName.Length>0?role.PeerName:"-")+
+   " · oti="+(otiCable?("2213 remote="+otiRemoteState+" drive="+otiDrive):"-")+
    " · protocol="+(role.PeerV2?"v2":"legacy")+" · coordinator="+(role.PeerV2?(role.IsCoordinator?"self":"peer"):"legacy")+
    " · hotkey="+(hotkeyAvailable?"ready":"conflict")+" · "+InputSummary()+" · lastFault="+lastFault+
    " · "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
@@ -505,8 +521,10 @@ partial class Bridge {
    var stateObj=new Dictionary<string,object>{
     {"state",state.Text},
     {"online",online},{"ready",ready},{"cable",cableOpen},
-    {"linkIssue",LinkIssueFor(cableOpen,online,ready,recovering,occupied,deviceSeen,driverMissing,multipleCables)},
+    {"linkIssue",LinkIssueFor(cableOpen,online,ready,recovering,occupied,deviceSeen,driverMissing,multipleCables,otiCable)},
     {"deviceSeen",deviceSeen},{"driverMissing",driverMissing},{"multipleCables",multipleCables},
+    {"otiCable",otiCable},{"otiDrive",otiDrive},{"otiRemoteState",otiRemoteState},{"otiFunctionType",otiFunctionType},
+    {"deployReady",DeployReady()},
     {"hotkeyAvailable",hotkeyAvailable},
     {"recovering",recovering},{"occupied",occupied},
     {"selfName",Environment.MachineName},{"peerName",ready?peerLabel:"对端"},
@@ -521,7 +539,7 @@ partial class Bridge {
     {"sharePath",sharedLabel.Text},{"sharing",root!=null},{"shareActive",root!=null&&allowFiles},
     {"peerAuthorized",permitted},{"peerFileClip",peerFiles},
     {"diagState",diagStateText()},
-    {"diagLink",cableOpen?("USB 链路："+cableLink+"  ·  物理接口由线材决定（Type-C / USB-A 软件不可区分）"):multipleCables?"USB 链路：检测到多根受支持的对拷线":(driverMissing||deviceSeen?"USB 链路：设备已识别 · 等待 WinUSB 共享接口（MI_05）":"USB 链路：未检测到受支持的对拷线")},
+    {"diagLink",cableOpen?("USB 链路："+cableLink+"  ·  物理接口由线材决定（Type-C / USB-A 软件不可区分）"):otiCable?("OTi 2213 链路："+otiRemoteState+" · "+otiDrive+" · USB HID/Mass Storage"):multipleCables?"USB 链路：检测到多根受支持的对拷线":(driverMissing||deviceSeen?"USB 链路：设备已识别 · 等待 WinUSB 共享接口（MI_05）":"USB 链路：未检测到受支持的对拷线")},
     {"diagProto",role.PeerV2?"LB6 · 对等心跳 v2":"LB5 · 兼容协议"},
     {"coord",role.PeerV2?(role.IsCoordinator?"本机":"对端"):"旧协议"},
     {"fault",lastFault.Length==0?"本次运行暂无中断":"最近中断  "+lastFault},

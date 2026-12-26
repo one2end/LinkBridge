@@ -206,6 +206,31 @@ partial class Bridge {
     Console.WriteLine("OK file send entry points queue while disconnected");
     if(Bridge.DataOps!="CFDEALJNGVUTOZ[]")throw new Exception("data-lane whitelist diverged from macOS");
     Console.WriteLine("OK data-lane opcode whitelist matches macOS");
+    var otiProbe=OtiBridge.Probe();
+    if(otiProbe==null||(otiProbe.Found&&(otiProbe.Drive.Length<2||otiProbe.RemoteState.Length==0)))
+     throw new Exception("OTi 2213 probe result invalid");
+    Console.WriteLine("OK OTi 2213 read-only probe returns cable/remote state safely");
+    // Software & driver deployment: assemble the peer setup folder from a fake
+    // current build, copy it, and refuse a recursive copy into the package.
+    string fakeSrc=Directory.CreateDirectory(Path.Combine(TestTemp(),"deploy-src-"+Guid.NewGuid().ToString("N"))).FullName;
+    foreach(string n in Bridge.DeployRuntimeFiles)File.WriteAllText(Path.Combine(fakeSrc,n),"stub-"+n);
+    Directory.CreateDirectory(Path.Combine(fakeSrc,"web"));File.WriteAllText(Path.Combine(fakeSrc,"web","index.html"),app.WebHtml());
+    app.deploySource=fakeSrc;
+    string depErr=app.PreparePeerSetup();
+    if(depErr!=null)throw new Exception("prepare peer setup: "+depErr);
+    string depDir=app.DeployDirectory();
+    if(!File.Exists(Path.Combine(depDir,"LinkBridge.exe"))||!File.Exists(Path.Combine(depDir,"Microsoft.Web.WebView2.WinForms.dll"))||!File.Exists(Path.Combine(depDir,"web","index.html")))
+     throw new Exception("peer setup runtime files missing");
+    string depReadme=File.ReadAllText(Path.Combine(depDir,"README-对端安装.txt"));
+    if(depReadme.IndexOf("LinkBridge")<0||depReadme.IndexOf("0EA0&PID_2213")<0||depReadme.IndexOf("WinUSB")<0||depReadme.IndexOf("第三方")<0)
+     throw new Exception("peer setup readme missing driver/cable guidance");
+    string depTarget=Directory.CreateDirectory(Path.Combine(TestTemp(),"deploy-target-"+Guid.NewGuid().ToString("N"))).FullName;
+    string copyErr=app.CopyPeerSetup(depTarget);
+    if(copyErr!=null||!File.Exists(Path.Combine(depTarget,"LinkBridge-Peer-Setup","LinkBridge.exe")))
+     throw new Exception("copy peer setup failed: "+copyErr);
+    if(app.CopyPeerSetup(depDir)==null)throw new Exception("recursive deployment copy accepted");
+    app.deploySource=null;
+    Console.WriteLine("OK peer deployment package prepared, copied and guarded");
     // Borderless window sizing and resize grips: a 125% scaled 1920x1080
     // desktop has only 1040 physical px of working height, less than the
     // 998 CSS-px design strip. Fit the first frame and keep all hit zones.
@@ -231,6 +256,7 @@ partial class Bridge {
        Bridge.LinkIssueFor(true,false,false,false,false,true,false,false)!="waiting-peer"||
        Bridge.LinkIssueFor(true,true,false,false,false,true,false,false)!="handshaking"||
        Bridge.LinkIssueFor(false,false,false,false,false,false,false,false)!="no-device"||
+       Bridge.LinkIssueFor(false,false,false,false,false,false,false,false,true)!="oti-2213"||
        Bridge.LinkIssueFor(false,false,false,true,false,false,false,false)!="recovering")
      throw new Exception("wired-link diagnosis priority");
     Console.WriteLine("OK wired-link issues distinguish cable, driver, occupancy, multi-cable and handshake");
