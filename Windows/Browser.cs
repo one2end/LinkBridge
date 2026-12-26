@@ -117,8 +117,14 @@ partial class Bridge {
  void BrowserFrame(char op,int x,int y,byte[] b,int len){
   if(op=='T'){
    // Mac echoes a Windows T with (Windows id, Mac id); a Windows peer sends
-   // its own T with (peer id, our id). Accept either orientation.
-   if((x==nonce&&y==peer)||(x==peer&&y==nonce)){ready=true;Trace("T ready");}
+   // its own T with (peer id, our id). Accept either orientation. On the OTi
+   // Windows↔Windows path, echo the first accepted T once (like the Mac does),
+   // so the peer cannot be left waiting if it became ready before its own T
+   // was fetched. Further T frames are ignored to avoid an echo loop.
+   if((x==nonce&&y==peer)||(x==peer&&y==nonce)){
+    bool first=!ready;ready=true;Trace("T ready");
+    if(first&&otiCable&&cableLink=="OTi 2213")Send('T',nonce,peer);
+   }
    return;
   }
   if(op=='U'){MarkActiveReceive("canceled","发送方已中止");Cleanup();incoming.Clear();Note("传输已中止，保留已校验的文件");return;}

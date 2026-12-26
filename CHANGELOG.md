@@ -2,6 +2,15 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.3] - 2026-12-26（Windows↔Windows T 确认回发）
+
+### 修复
+
+- **单边 ready（T 无确认）**：两端都更新到 1.5.2 后，真实联调出现本机 `online=True ready=False permitted=True` 持续 8 秒；对方先接受本机 T 后停止发送（`ShouldSendHandshake` 只在 `!ready` 时发），本机错过对方早先的 T 就永远卡住。
+- Windows 端的 OTi 窗口（`otiCable && cableLink=="OTi 2213"`）现在在**首次**接受合法 T 时通过既有输入/urgent 队列回发一次 `T(nonce,peer)`，之后不再回发，避免双方回声循环。普通 7301 Windows↔Mac 路径不额外回发（Mac 原有的 T 回显逻辑不变）。
+- 单测扩展：OTi 场景首次收到 Windows 方向 T 会排队一个 T echo；再次收到 T 不再产生 echo；非 OTi 路径不 echo。`Test.exe` 仍 **39 项 OK**、`ReverseInputTest.exe` **13 项 OK**。
+- 版本 1.5.3，预发布测试版；两端必须同时更新。真实两端 1.5.3 的完整剪贴板/键鼠/双向文件/重连验收仍待完成。
+
 ## [1.5.2] - 2026-12-26（Windows↔Windows T 握手修复）
 
 ### 修复

@@ -45,6 +45,16 @@ partial class Bridge {
    app.Receive(Frame('H',app.nonce,99),1024);
    app.Receive(Frame('T',99,app.nonce),1024);
    if(!app.ready)throw new Exception("Windows peer T handshake orientation rejected");
+   if(app.NextInput()!=null)throw new Exception("unexpected T echo on non-OTi path");
+   app.ResetSession();app.otiCable=true;app.cableLink="OTi 2213";
+   app.Receive(Frame('H',app.nonce,99),1024);
+   app.Receive(Frame('T',99,app.nonce),1024);
+   byte[] echoT=app.NextInput();
+   if(!app.ready||echoT==null||echoT[3]!='T'||BitConverter.ToInt32(echoT,4)!=app.nonce||BitConverter.ToInt32(echoT,8)!=app.peer)
+    throw new Exception("OTi Windows peer T echo missing");
+   app.Receive(Frame('T',99,app.nonce),1024);
+   if(app.NextInput()!=null)throw new Exception("OTi Windows peer T echo looped");
+   app.otiCable=false;app.cableLink="";
    Console.WriteLine("OK Windows peer T handshake accepts swapped sender/peer ids");
    int old=app.nonce;
    app.Send('M',12,5);app.Send('K',65,1);app.Queue(Frame('D'));
