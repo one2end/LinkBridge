@@ -93,7 +93,7 @@ partial class Bridge:Form {
   Point p;GetCursorPos(out p);
   Trace("forward capture lost why="+why+" cursor="+p.X+","+p.Y+" center="+center.X+","+center.Y+" ready="+ready+" online="+online+" permitted="+permitted+" reverse="+reverseControl+" active="+active);
   captureLosses++;Release();
- LinkNotice("鼠标位置已改变，已停止向对端转发输入",true);
+  UI(delegate{LinkNotice("鼠标位置已改变，已停止向对端转发输入",true);});
  }
 
  readonly List<string> sendFilesOnce=new List<string>();bool sendFileDone;
@@ -513,7 +513,12 @@ partial class Bridge:Form {
   // side and return slot chosen in EnterMac; parsing them here used to replace
   // the shared edge with two random bits and warp the cursor on release.
   center=EntryAnchor(side,r,AnchorAlong(r));
-  if(!ParkForwardCursor()){LoseForwardCapture("accept");role.ClearControl();Send('3');return;}
+  if(!ParkForwardCursor()){
+   // The mouse may still be moving toward the edge while acceptance arrives.
+   // Enter active anyway: the hook is then installed and its next MouseEvent
+   // will repark and swallow the transition instead of failing the handshake.
+   Cursor.Position=center;Trace("forward accept park unstable; entering active for hook repark");
+  }
   role.Phase=LinkPhase.Active;
   Interlocked.Increment(ref forwardEpoch);active=true;
   // The peer already entered control when it accepted `1`; only sync gain.

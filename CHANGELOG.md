@@ -2,6 +2,16 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.10] - 2026-12-26（修复边缘接受控制时停靠失败与残余跨线程提示）
+
+### 修复
+
+- 官方 v1.5.9 最终审计真机 trace：快速移向屏幕边缘时多次出现 `forward capture lost why=accept cursor=… center=…` 紧接着 `OTi Connect error: CoreWebView2 can only be accessed from the UI thread.` → `Fail: OTi 2213 连接失败 …`，随后自动重连；用户表现为“穿梭要试好几次”。
+- 根因 A：`PeerAcceptedControl` 在 `ParkForwardCursor()` 20 次仍等不到光标稳定时直接 `LoseForwardCapture("accept") → role.ClearControl(); Send('3')`，因为鼠标还在物理移动，再次点击才能成功。现接受控制即使暂未停稳也立即 `active=true`（先设置 Cursor.Position=center），由已激活的低层鼠标钩子在后续 MouseEvent 中重新停靠并吞掉过渡事件，不再因停靠竞态拒绝/重连。
+- 根因 B：`LoseForwardCapture` 本身仍直接调用 `LinkNotice`（WebView2）；已改为 `UI(delegate{LinkNotice(...);})`，与 1.5.7 的 ReverseButtonLocked 修复同类。现在即便发生真实的光标抢回，也只在 UI 线程提示，不中断 OTi 会话。
+- 1.5.9 已验证的功能全部保留（全屏目标端 armed 退出、右键/中键映射、点击重同步、反向帧 OTi 线程直接处理、1:1 像素和 S 速度帧）。核心 40 + Reverse 13 测试通过。
+- 真机确认（2026-12-26）：两端 v1.5.10 在边缘快速来回穿梭多次正常；用户最终确认“可以，快速穿梭也正常”。速度、键鼠、剪贴板与反控均保持正常。两端必须同步更新到 1.5.10。
+
 ## [1.5.9] - 2026-12-26（OTi 目标端 armed 边缘返回）
 
 ### 修复
