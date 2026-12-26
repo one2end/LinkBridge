@@ -184,6 +184,8 @@ static void setupBrowser(NSView *v){
  allowControl=controlAllowed();
  NSMenuItem *allowItem=[more.menu addItemWithTitle:@"允许对端控制本机" action:@selector(toggleControlAllowed:) keyEquivalent:@""];
  allowItem.target=v;allowItem.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
+ NSMenuItem *ctrlWinItem=[more.menu addItemWithTitle:@"Control 键作为 Windows 键（Win）" action:@selector(toggleCtrlAsWin:) keyEquivalent:@""];
+ ctrlWinItem.target=v;ctrlWinItem.state=atomic_load(&reverseCtrlToWin)?NSControlStateValueOn:NSControlStateValueOff;
  [more.menu addItemWithTitle:@"打开输入监控权限" action:@selector(permissionInput:) keyEquivalent:@""].target=v;
  [more.menu addItem:NSMenuItem.separatorItem];
  [more.menu addItemWithTitle:@"隐藏到菜单栏" action:@selector(background:) keyEquivalent:@""].target=v;

@@ -47,6 +47,7 @@ static CFRunLoopSourceRef reverseTapSource;
 static dispatch_source_t reverseKeepaliveTimer;
 static atomic_int reverseWindowsSide = -1;   // Windows' `s`: 0=Mac right,1=left,2=above,3=below
 static atomic_bool reverseActive = false;
+static atomic_bool reverseCtrlToWin = false; // Control key sends VK_LWIN instead of Ctrl
 static CGPoint reverseSavedPos, reverseCenter;
 static atomic_bool reverseAckSupported;
 static double reverseAckDeadline,reverseEdgeAfter;
@@ -61,6 +62,7 @@ static BOOL reverseButtonsDown[3];
 static BOOL reverseKeysDown[256];
 static BOOL reverseF9Down;
 static BOOL reverseCapsDown;
+static BOOL reverseCtrlWinDown;
 static int reverseModsSent;                  // last bits1..3 sent to Windows
 static double reverseLastSend;               // CFAbsoluteTime of the last i/n/o/v/j frame
 
@@ -111,11 +113,14 @@ static int reverseVKForMacKeycode(int kc) {
     return (kc >= 0 && kc < 128) ? (int)reverseMacToVK[kc] : 0;
 }
 
-// `j` modifier bits: bit1 Ctrl (Command and Control both count), bit2 Alt
-// (Option), bit3 Shift.  bit0 (key down) is added by the caller.
+// `j` modifier bits: bit1 Ctrl (Command, plus Control unless it is mapped to
+// the Windows key), bit2 Alt (Option), bit3 Shift.  bit0 (key down) is added
+// by the caller.
 static int reverseModifierBitsForFlags(CGEventFlags flags) {
     int bits = 0;
-    if (flags & (kCGEventFlagMaskControl | kCGEventFlagMaskCommand)) bits |= 2;
+    CGEventFlags ctrlFlags = kCGEventFlagMaskCommand;
+    if (!atomic_load(&reverseCtrlToWin)) ctrlFlags |= kCGEventFlagMaskControl;
+    if (flags & ctrlFlags) bits |= 2;
     if (flags & kCGEventFlagMaskAlternate) bits |= 4;
     if (flags & kCGEventFlagMaskShift) bits |= 8;
     return bits;
@@ -169,13 +174,24 @@ static int reverseTakeWheelLines(double *acc) {
 #ifdef REVERSEINPUT_TEST
 static BOOL reverseTestWarpCursor(CGPoint p);   // provided by the test harness
 #endif
-static BOOL reverseWarpCursor(CGPoint p) {
+// Enter: park the pointer at the centre and detach it from the hardware.
+// Suppressing mouseMoved events in the tap stops apps from receiving the
+// motion but does not stop the pointer itself from moving; dissociating the
+// cursor keeps the Mac pointer frozen while the reverse session owns the mouse.
+static BOOL reverseFreezeCursor(CGPoint p) {
 #ifdef REVERSEINPUT_TEST
     return reverseTestWarpCursor(p);
 #else
-    // CGWarpMouseCursorPosition suppresses local hardware events for up to
-    // 0.25s; dissociating the mouse around the warp avoids that suppression.
     CGAssociateMouseAndMouseCursorPosition(false);
+    CGError err = CGWarpMouseCursorPosition(p);
+    return err == kCGErrorSuccess;
+#endif
+}
+// Exit: restore the pre-entry pointer position, then re-attach it to the mouse.
+static BOOL reverseThawCursor(CGPoint p) {
+#ifdef REVERSEINPUT_TEST
+    return reverseTestWarpCursor(p);
+#else
     CGError err = CGWarpMouseCursorPosition(p);
     CGAssociateMouseAndMouseCursorPosition(true);
     return err == kCGErrorSuccess;
@@ -291,6 +307,7 @@ static void reverseEnterLocked(int windowsSide, CGPoint cursor) {
     for (int i = 0; i < 3; i++) reverseButtonsDown[i] = NO;
     memset(reverseKeysDown, 0, sizeof(reverseKeysDown));
     reverseF9Down = NO;
+    reverseCtrlWinDown = NO;
 
     // Modifier bits are sent with every key event; remember what the user is
     // already holding so the first flagsChanged only reports real changes.
@@ -307,7 +324,7 @@ static void reverseEnterLocked(int windowsSide, CGPoint cursor) {
     reverseAckDeadline=reverseAckSupported?NSProcessInfo.processInfo.systemUptime+1.5:0;
     reverseSkipWarpMove=YES;
     reverseSendLocked('i', height, ratio);
-    if (!reverseWarpCursor(reverseCenter)) {
+    if (!reverseFreezeCursor(reverseCenter)) {
         reverseStats.warpFailures++;reverseExitLocked(YES);return;
     }
     fprintf(stderr, "LB_REVERSE_ENTER side=%d height=%d ratio=%d\n", windowsSide, height, ratio);
@@ -325,6 +342,7 @@ static void reverseExitLocked(BOOL sendZ) {
     pendingInput.count=0;
 #endif
     reverseF9Down = NO;
+    reverseCtrlWinDown = NO;
     for (int i = 0; i < 3; i++) reverseButtonsDown[i] = NO;
     memset(reverseKeysDown, 0, sizeof(reverseKeysDown));
     reverseAccumX = reverseAccumY = 0;
@@ -332,7 +350,7 @@ static void reverseExitLocked(BOOL sendZ) {
     reverseWheelAccumV = reverseWheelAccumH = 0;
     reverseModsSent = 0;
     reverseStats.exits++;
-    if (!reverseWarpCursor(reverseSavedPos)) reverseStats.warpFailures++;
+    if (!reverseThawCursor(reverseSavedPos)) reverseStats.warpFailures++;
     BOOL canSend = sendZ && atomic_load(&connected) && atomic_load(&ready) && !atomic_load(&failed);
     if (canSend) {
         reverseEnqueue('z',0,0);
@@ -631,6 +649,16 @@ static CGEventRef reverseInputCallback(CGEventTapProxy proxy, CGEventType type,
                         reverseCapsDown = caps;
                         reverseSendKeyLocked(0x14, YES, bits);
                         reverseSendKeyLocked(0x14, NO, bits);
+                    }
+                }
+                // Optional: Control sends the Windows/Super key (VK_LWIN)
+                // instead of Ctrl, so Win+E / Win+R / Win+D work from a Mac
+                // keyboard; Command still provides Ctrl for copy/paste.
+                if (atomic_load(&reverseCtrlToWin) && (kc == 59 || kc == 62)) {
+                    BOOL down = (f & kCGEventFlagMaskControl) != 0;
+                    if (down != reverseCtrlWinDown) {
+                        reverseCtrlWinDown = down;
+                        reverseSendKeyLocked(0x5B, down, bits);
                     }
                 }
                 // Modifier-only change: x=0, Windows derives Ctrl/Alt/Shift from bits.

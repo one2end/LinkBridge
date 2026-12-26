@@ -2,6 +2,27 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.12] - 2026-12-27（反控指针冻结、滚轮投递与反控高频输入中断修复；Mac 端支持 Win 键）
+
+### 修复
+
+- **Mac 控制 Windows 时 Mac 指针跟着动**：事件 tap 对 `mouseMoved`/拖拽返回 NULL 只能让应用收不到移动事件，并不能阻止系统指针本身移动。进入反控时改为 `CGAssociateMouseAndMouseCursorPosition(false)` 并把指针停在屏幕中心，退出时先还原到进入前位置再 `CGAssociateMouseAndMouseCursorPosition(true)`；崩溃/退出/断线路径都会经过 `reverseExitLocked` 复原。
+- **Windows 控制 Mac 滚轮不动**：`--trace` 确认 Windows 侧正常发送滚轮（00:08:13 连续 13 次 `wheel tx raw=±120`）。Mac 端在检测到 Mos 时默认走“直送指针下的窗口”（`CGEventPostToPid`），很多应用会忽略这种投递的合成滚轮事件。现默认改为系统投递 `CGEventPost(kCGHIDEventTap)`（按行模式 + Mos 自动反向补偿保持原逻辑），「更多 → Windows 鼠标滚轮 → Mos 运行时直接发送到指针下的窗口」改为默认不勾选的可选项；偏好键 `windowsWheelSystem` 缺省视为系统投递。
+- **Mac 控制 Windows 时滚轮/高频输入把反控打断**：22:57–00:08 trace 多次出现成串 `reverse stale drop op=v` 紧跟 `已退出对端控制`（Mac 发来的滚轮 `v` 帧被 `BeginInvoke` 排到 UI 线程，超过 333 ms 就 `ReverseAbort`）。`DispatchReverse` 对所有路径改为在帧接收线程按序直接 `ReverseFrame`（与 1.5.9 的 OTi 路径一致），去掉 UI 队列与 333 ms 过期中止；不再需要 UI 线程（`Note`/`LinkNotice` 已做 UI 派发）。诊断摘要去掉“过期输入”计数。
+- **后台线程访问 WebView2**：文件发送完成时发送 worker 调用 `WebPush()` 抛 `CoreWebView2 can only be accessed from the UI thread`；`WebPush` 现在在非 UI 线程自动 `BeginInvoke` 回 UI 线程，外层已有 try/catch 兜底。
+- **Win 键（Super）支持（Mac → Windows）**：Mac「更多」新增「Control 键作为 Windows 键（Win）」，默认开启并持久化 `ctrlAsWinKey`：按 Control 发送显式 `VK_LWIN`（`j(0x5B)` down/up），且 Control 不再置 Ctrl 位；Command 仍发送 Ctrl（⌘C/⌘V 等复制粘贴不变），Option=Alt、Shift=Shift。Windows 端沿用既有显式 VK 注入路径，无需协议变更。
+- 诊断：`--trace` 新增反控按键帧（`rev key vk/y`）、鼠标按键帧（`rev button`）、滚轮发送（`wheel tx`）日志，便于后续实机排查。
+
+### 测试
+
+- Windows `Build.cmd` 全部通过（`Test.exe` 40 项、`ReverseInputTest.exe` 13 项）。
+- `tests/ReverseCore.cs`（跨平台核心测试）同步更新：`DispatchReverse` 改为即时按序注入并验证离线忽略；运动突发断言按 24px 落点内缩更新。
+- macOS 离线 harness（`Mac/build.sh` 内嵌 reversetest）新增「⌃ 作为 Windows 键 → `j(0x5B)` 与 Ctrl 位不置位」用例；既有修饰键/按键/滚轮/进入退出用例保持。由 GitHub Actions macOS job 执行。
+
+### 状态
+
+- 版本 1.5.12；**两端都要更新**（Mac：指针解耦、滚轮默认投递、⌃→Win；Windows：反控帧直接注入、WebPush 线程修复）。真机复验见验收记录 AA。
+
 ## [1.5.11] - 2026-12-26（Mac→Windows 反向控制进入即退出修复：跳转位移被当作移动 + 落点内缩）
 
 ### 修复

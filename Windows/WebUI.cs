@@ -500,6 +500,10 @@ partial class Bridge {
  void WebPush(){
   if(!webLoaded||webFallbackActive||web==null||IsDisposed)return;
   if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("LB_MOCK")))return; // UI preview mode
+  // Transfer workers call WebPush after updating task state; WebView2 must
+  // only be touched on the UI thread, so marshal instead of throwing
+  // "CoreWebView2 can only be accessed from the UI thread".
+  if(IsHandleCreated&&InvokeRequired){try{BeginInvoke((Action)WebPush);}catch{}return;}
   try{
    string peerLabel=role.PeerName.Length>0?role.PeerName:"对端";
    string flow;string direction="toPeer";

@@ -222,7 +222,11 @@ static void updateWheelPolicy(void){
  BOOL legacy=![NSUserDefaults.standardUserDefaults boolForKey:@"windowsWheelPixels"];
  wheelCompatibility.state=!legacy?NSControlStateValueOn:NSControlStateValueOff;
  BOOL mos=[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.caldis.Mos"].count>0;
- BOOL preferDirect=![NSUserDefaults.standardUserDefaults boolForKey:@"windowsWheelSystem"];
+ // Default to system delivery: CGEventPost(kCGHIDEventTap) reaches every app
+ // (and lets Mos smooth/compensate normally), while CGEventPostToPid scroll
+ // events are ignored by many apps. Per-window direct posting is opt-in.
+ id routePref=[NSUserDefaults.standardUserDefaults objectForKey:@"windowsWheelSystem"];
+ BOOL preferDirect=routePref?![routePref boolValue]:NO;
  BOOL direct=mos&&preferDirect;
  directWheel=direct;
  wheelRoute.state=preferDirect?NSControlStateValueOn:NSControlStateValueOff;
@@ -602,7 +606,10 @@ static void receive(int inEP){
  });
 }
 -(void)toggleWheelRoute:(id)sender{
- [NSUserDefaults.standardUserDefaults setBool:wheelRoute.state==NSControlStateValueOn forKey:@"windowsWheelSystem"];
+ id pref=[NSUserDefaults.standardUserDefaults objectForKey:@"windowsWheelSystem"];
+ BOOL preferSystem=pref?[pref boolValue]:YES;
+ // windowsWheelSystem=YES means system delivery; store the opposite to flip.
+ [NSUserDefaults.standardUserDefaults setBool:!preferSystem forKey:@"windowsWheelSystem"];
  updateWheelPolicy();
 }
 -(void)toggleWheelCompatibility:(id)sender{
@@ -668,6 +675,14 @@ static void receive(int inEP){
   sessionClearControl();
  }
  note(allowControl?@"已允许对端控制此 Mac":@"已禁止对端控制此 Mac");
+}
+-(void)toggleCtrlAsWin:(id)sender{
+ BOOL on=!atomic_load(&reverseCtrlToWin);
+ atomic_store(&reverseCtrlToWin,on);
+ [NSUserDefaults.standardUserDefaults setBool:on forKey:@"ctrlAsWinKey"];
+ if([sender isKindOfClass:NSMenuItem.class])
+  ((NSMenuItem*)sender).state=on?NSControlStateValueOn:NSControlStateValueOff;
+ note(on?@"Control 键现在发送 Windows 键":@"Control 键恢复为 Ctrl");
 }
 -(void)permissionInput:(id)sender{
  CGRequestListenEventAccess();
@@ -750,6 +765,8 @@ int main(int argc,char **argv){@autoreleasepool{
   screen=CGDisplayBounds(CGMainDisplayID());
   cookie=arc4random()|1;
   [NSApplication sharedApplication];[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+  id ctrlWinPref=[NSUserDefaults.standardUserDefaults objectForKey:@"ctrlAsWinKey"];
+  atomic_store(&reverseCtrlToWin,ctrlWinPref?[ctrlWinPref boolValue]:YES);
   if(!testMode)NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
   window=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,674,780) styleMask:7 backing:NSBackingStoreBuffered defer:NO];
  window.title=@"LinkBridge";window.releasedWhenClosed=NO;

@@ -652,7 +652,7 @@ partial class Bridge:Form {
      }
     }else if(msg==522){
      int delta=Marshal.ReadInt16(d,10);
-     if(delta!=0){Send('W',invertWheel?-delta:delta);wheelSent++;}
+     if(delta!=0){int outDelta=invertWheel?-delta:delta;Send('W',outDelta);wheelSent++;Trace("wheel tx raw="+delta+" out="+outDelta);}
     }
     else if(msg>=513&&msg<=520)Send('B',msg);
     return (IntPtr)1;

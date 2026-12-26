@@ -37,8 +37,8 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 <key>CFBundleName</key><string>LinkBridge</string>
 <key>CFBundleIconFile</key><string>LinkBridge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.5.11</string>
-<key>CFBundleShortVersionString</key><string>1.5.11</string>
+<key>CFBundleVersion</key><string>1.5.12</string>
+<key>CFBundleShortVersionString</key><string>1.5.12</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSDownloadsFolderUsageDescription</key><string>保存来自 Windows 的文件</string>
@@ -422,6 +422,24 @@ static void testKeysAndModifiers(void){
  feedKey(kCGEventFlagsChanged,57,capsOn?0:kCGEventFlagMaskAlphaShift,NO,YES);
  EXPECT_FRAME(0,'j',0x14,1);EXPECT_FRAME(1,'j',0x14,0);
  CHECK(sentCount==2);
+ // Control as Windows key: a Control press sends VK_LWIN (0x5B) and does not
+ // set the Ctrl bit; Command keeps providing Ctrl.
+ resetCapture();
+ BOOL savedModsSent=reverseModsSent;
+ reverseModsSent=0;
+ atomic_store(&reverseCtrlToWin,true);
+ feedKey(kCGEventFlagsChanged,59,kCGEventFlagMaskControl,NO,YES);
+ EXPECT_FRAME(0,'j',0x5B,1);
+ feedKey(kCGEventKeyDown,8,kCGEventFlagMaskControl,NO,YES);
+ EXPECT_FRAME(1,'j',0x43,1);
+ feedKey(kCGEventKeyUp,8,kCGEventFlagMaskControl,NO,YES);
+ EXPECT_FRAME(2,'j',0x43,0);
+ feedKey(kCGEventFlagsChanged,59,0,NO,YES);
+ EXPECT_FRAME(3,'j',0x5B,0);
+ CHECK(sentCount==4);
+ atomic_store(&reverseCtrlToWin,false);
+ reverseModsSent=savedModsSent;
+ reverseCtrlWinDown=NO;
  // Unmapped keys are swallowed silently.
  resetCapture();
  feedKey(kCGEventKeyDown,63,0,NO,YES);
