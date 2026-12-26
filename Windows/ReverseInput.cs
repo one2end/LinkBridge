@@ -33,6 +33,12 @@ partial class Bridge {
  // j-frame modifier bits (bit0 is press/release; bits 1..3 are shared with the wire format)
  const int RevCtrl=2,RevAlt=4,RevShift=8;
  const int RevWheelLinesMax=1000,RevMoveMax=1000000,RevMacHeightMax=100000,RevEnterRatioMax=1000000;
+ // Mac target side (main.m enterForwardControl) lands the Windows->Mac cursor
+ // 24px inside the shared edge so a tiny pull-back does not hand control back.
+ // Mirror that inset for the Mac->Windows reverse target: landing exactly on the
+ // edge made a single reversed mouse sample (or the warp settling) exit within
+ // milliseconds and looked like "needs several tries to cross".
+ const int RevMacPathInset=24;
  static readonly int[] ReverseModBits={RevCtrl,RevAlt,RevShift};
  static readonly int[] ReverseModVks={0x11,0x12,0x10}; // VK_CONTROL, VK_MENU, VK_SHIFT
 
@@ -254,7 +260,11 @@ partial class Bridge {
   // edge and send relative motion. Land the target cursor at the same inset so
   // moving back toward the edge returns naturally; starting exactly on the edge
   // would exit on the very first outward step.
-  int inset=cableLink=="OTi 2213"?Math.Max(0,Math.Min(30,Math.Min(w,h)/4)):0;
+  // Mac→Windows sources also start from relative motion, and the first samples
+  // after entering can point back toward the edge (warp settling or a reversed
+  // flick). Keep the same 24px inset the Mac target uses for Windows→Mac.
+  int maxInset=Math.Min(30,Math.Min(w,h)/4);
+  int inset=cableLink=="OTi 2213"?Math.Max(0,maxInset):Math.Max(0,Math.Min(RevMacPathInset,Math.Min(w,h)/4));
   // The peer's cursor crosses from its shared edge onto ours; when the two
   // computers are offset (diagonal layout) the landing point shifts with it.
   if(s==0){px=w-1-inset;py=Math.Round(r*(h-1),MidpointRounding.AwayFromZero)+edgeShift*h;}
@@ -322,8 +332,9 @@ partial class Bridge {
   if(ix==0&&iy==0)return;
   double nx=reversePosX+ix,ny=reversePosY+iy;
   // Only motion that actually heads into/through the exit edge ends the session.
-  // Entry parks the cursor exactly on that edge, so pure vertical (side 0/1) or
-  // pure horizontal (side 2/3) motion there, or any motion away from it, stays.
+  // Entry lands inside that edge (24px on the Mac path, 30px on OTi), so small
+  // moves near the edge or pure perpendicular motion stay; the owner has to
+  // travel back across the inset to reach the shared edge and return.
   // OTi Windows relative motion starts only 30px inside the target edge.
   // Arm edge-exit only after the cursor has genuinely travelled into the
   // target screen; this gives the whole remote screen range and avoids the

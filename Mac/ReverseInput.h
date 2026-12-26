@@ -55,6 +55,7 @@ static void reverseExitLocked(BOOL sendZ);
 #define LB_SYNTHETIC_TAG 0x4c423531
 #endif
 static double reverseAccumX, reverseAccumY;
+static BOOL reverseSkipWarpMove;            // first move after the centre warp carries its displacement
 static double reverseWheelAccumV, reverseWheelAccumH;
 static BOOL reverseButtonsDown[3];
 static BOOL reverseKeysDown[256];
@@ -304,6 +305,7 @@ static void reverseEnterLocked(int windowsSide, CGPoint cursor) {
     // `i` first: Windows places its cursor at its adjacent edge and starts
     // injecting; then we warp the local cursor to the main-screen centre.
     reverseAckDeadline=reverseAckSupported?NSProcessInfo.processInfo.systemUptime+1.5:0;
+    reverseSkipWarpMove=YES;
     reverseSendLocked('i', height, ratio);
     if (!reverseWarpCursor(reverseCenter)) {
         reverseStats.warpFailures++;reverseExitLocked(YES);return;
@@ -326,6 +328,7 @@ static void reverseExitLocked(BOOL sendZ) {
     for (int i = 0; i < 3; i++) reverseButtonsDown[i] = NO;
     memset(reverseKeysDown, 0, sizeof(reverseKeysDown));
     reverseAccumX = reverseAccumY = 0;
+    reverseSkipWarpMove = NO;
     reverseWheelAccumV = reverseWheelAccumH = 0;
     reverseModsSent = 0;
     reverseStats.exits++;
@@ -509,6 +512,14 @@ static CGEventRef reverseInputCallback(CGEventTapProxy proxy, CGEventType type,
             case kCGEventLeftMouseDragged:
             case kCGEventRightMouseDragged:
             case kCGEventOtherMouseDragged: {
+                // macOS derives a moved event's delta from the cursor location
+                // change since the previous event, so the first move after
+                // CGWarpMouseCursorPosition folds the whole edge->centre jump
+                // (hundreds of pixels) into dx/dy. Forwarding that as `n` made
+                // Windows jump straight back to the shared edge and drop reverse
+                // control within milliseconds of entering. Drop that sample; the
+                // next real move carries clean deltas.
+                if (reverseSkipWarpMove) { reverseSkipWarpMove = NO; return NULL; }
                 // HID deltas remain available when the local cursor is clamped or the tap swallows the move.
                 reverseAccumX += CGEventGetDoubleValueField(event,kCGMouseEventDeltaX);
                 reverseAccumY += CGEventGetDoubleValueField(event,kCGMouseEventDeltaY);

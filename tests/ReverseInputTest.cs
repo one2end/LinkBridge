@@ -95,17 +95,17 @@ partial class Bridge {
   RevCheck(app.reverseControl,"i enters reverse control");
   RevCheck(app.reverseSide==0,"reverse side follows Windows side 0");
   RevCheck(Math.Abs(app.reverseScale-1.5)<1e-12,"scale = primary height 1080 / Mac height 720");
-  RevCheck(log.Warps.Count==1&&log.Warps[0].X==1919&&log.Warps[0].Y==540,"enter warps to right edge at ratio 0.5 (539.5 rounds to 540)");
+  RevCheck(log.Warps.Count==1&&log.Warps[0].X==1895&&log.Warps[0].Y==540,"enter warps 24px inside the right edge at ratio 0.5 (539.5 rounds to 540)");
   RevCheck(log.Mouse.Count==0&&log.Key.Count==0,"enter itself injects nothing");
   RevCheck(app.reverseControl,"zero-move does not leave reverse control");
   log.Clear();
   app.Receive(Frame('n',-1,1),1024);
-  RevCheck(log.Mouse.Count==1&&log.Mouse[0].Flags==(RevMove|RevAbsolute)&&log.Mouse[0].Dx==AbsolutePixel(1918,1920)&&log.Mouse[0].Dy==AbsolutePixel(541,1080),"first move: floor(-1*1.5)=-1, floor(1*1.5)=1");
-  RevCheck(app.reversePosX==1918&&app.reversePosY==541,"tracked position after first move");
+  RevCheck(log.Mouse.Count==1&&log.Mouse[0].Flags==(RevMove|RevAbsolute)&&log.Mouse[0].Dx==AbsolutePixel(1894,1920)&&log.Mouse[0].Dy==AbsolutePixel(541,1080),"first move: floor(-1*1.5)=-1, floor(1*1.5)=1");
+  RevCheck(app.reversePosX==1894&&app.reversePosY==541,"tracked position after first move");
   RevCheck(Math.Abs(app.reverseRemX+0.5)<1e-12&&Math.Abs(app.reverseRemY-0.5)<1e-12,"fractional residual -0.5 / +0.5 retained");
   app.Receive(Frame('n',-1,1),1024);
-  RevCheck(log.Mouse.Count==2&&log.Mouse[1].Dx==AbsolutePixel(1916,1920)&&log.Mouse[1].Dy==AbsolutePixel(543,1080),"second move consumes residual: -1.5-0.5=-2, 1.5+0.5=2");
-  RevCheck(app.reversePosX==1916&&app.reversePosY==543,"tracked position after second move");
+  RevCheck(log.Mouse.Count==2&&log.Mouse[1].Dx==AbsolutePixel(1892,1920)&&log.Mouse[1].Dy==AbsolutePixel(543,1080),"second move consumes residual: -1.5-0.5=-2, 1.5+0.5=2");
+  RevCheck(app.reversePosX==1892&&app.reversePosY==543,"tracked position after second move");
   RevCheck(Math.Abs(app.reverseRemX)<1e-12&&Math.Abs(app.reverseRemY)<1e-12,"residual consumed exactly");
   app.Receive(Frame('n',0,0),1024);
   RevCheck(log.Mouse.Count==2&&app.reverseControl,"zero delta is a keepalive only");
@@ -119,13 +119,21 @@ partial class Bridge {
   RevCheck(log.Mouse.Count==0,"sub-pixel move does not inject yet");
   RevCheck(Math.Abs(app.reverseRemX+0.5)<1e-12,"sub-pixel residual -0.5 kept");
   app.Receive(Frame('n',-1,0),1024);
-  RevCheck(log.Mouse.Count==1&&log.Mouse[0].Dx==AbsolutePixel(1918,1920)&&log.Mouse[0].Dy==AbsolutePixel(540,1080),"two half-pixel moves inject one pixel");
-  RevCheck(app.reversePosX==1918,"sub-pixel accumulated position");
+  RevCheck(log.Mouse.Count==1&&log.Mouse[0].Dx==AbsolutePixel(1894,1920)&&log.Mouse[0].Dy==AbsolutePixel(540,1080),"two half-pixel moves inject one pixel");
+  RevCheck(app.reversePosX==1894,"sub-pixel accumulated position");
   app.Receive(Frame('n',1,0),1024);
   RevCheck(log.Mouse.Count==1&&Math.Abs(app.reverseRemX-0.5)<1e-12,"opposite half pixel is kept, not injected");
   RevCheck(app.reverseControl,"still inside after half a pixel outward");
   app.Receive(Frame('n',1,0),1024);
-  RevCheck(log.Mouse.Count==2&&log.Mouse[1].Dx==AbsolutePixel(1919,1920),"half pixels accumulate to +1 outward");
+  RevCheck(log.Mouse.Count==2&&log.Mouse[1].Dx==AbsolutePixel(1895,1920),"half pixels accumulate to +1 outward");
+  RevCheck(app.reverseControl&&app.reversePosX==1895,"one pixel outward stays inside the 24px entry inset");
+  // At scale 0.5 each +1 sample adds half a pixel: 46 samples walk the 23px
+  // from 1895 to the last column 1918, then two more cross the edge.
+  for(int i=0;i<46;i++)app.Receive(Frame('n',1,0),1024);
+  RevCheck(app.reverseControl&&app.reversePosX==1918,"outward motion accumulates through the inset to the last column");
+  app.Receive(Frame('n',1,0),1024);
+  RevCheck(app.reverseControl&&Math.Abs(app.reverseRemX-0.5)<1e-12,"half-pixel step before the edge does not exit");
+  app.Receive(Frame('n',1,0),1024);
   RevCheck(!app.reverseControl&&app.reversePosX==1919,"outward accumulation reaches the right edge and exits");
   RevCheck(RevHasOp(RevDrainFrames(app),'z'),"sub-pixel edge exit sends z");
   Console.WriteLine("OK enter/scale/residual (scale 1.5 and 0.5)");
@@ -137,50 +145,58 @@ partial class Bridge {
   app.Receive(Frame('n',0,10),1024);
   RevCheck(app.reverseControl&&app.reversePosY==555,"side0: vertical motion on the entry edge does not exit");
   app.Receive(Frame('n',-100,0),1024);
-  RevCheck(app.reverseControl&&app.reversePosX==1769,"side0: inward (-150px) stays");
+  RevCheck(app.reverseControl&&app.reversePosX==1745,"side0: inward (-150px) stays");
   app.Receive(Frame('n',200,0),1024);
   RevCheck(!app.reverseControl,"side0: reaching the right edge exits");
   RevCheck(RevHasOp(RevDrainFrames(app),'z'),"side0: edge exit sends z");
   log.Clear();app.Receive(Frame('n',-10,-10),1024);
   RevCheck(log.Mouse.Count==0&&log.Key.Count==0,"side0: later frames are ignored after exit");
 
-  RevReset(app,log);app.side=0;RevEnter(app,720,500000);log.Clear();
+  // Entry parks 24px inside the edge, so a small outward move at entry (the
+  // Mac's first reversed sample or warp settling) must stay in control; only
+  // travelling all the way back to the shared edge returns control.
+  RevReset(app,log);app.side=0;RevEnter(app,1080,500000);log.Clear();
   app.Receive(Frame('n',1,0),1024);
-  RevCheck(!app.reverseControl,"side0: outward first move from entry edge exits immediately");
+  RevCheck(app.reverseControl&&app.reversePosX==1896,"side0: outward first move from entry stays inside the 24px inset");
+  RevCheck(RevDrainFrames(app).Count==0,"side0: outward move inside the inset does not exit or send z");
+  for(int i=0;i<22;i++)app.Receive(Frame('n',1,0),1024);
+  RevCheck(app.reverseControl&&app.reversePosX==1918,"side0: outward motion stays in control until the last column");
+  app.Receive(Frame('n',1,0),1024);
+  RevCheck(!app.reverseControl,"side0: crossing the remaining inset reaches the edge and exits");
   RevCheck(RevHasOp(RevDrainFrames(app),'z'),"side0: first-move edge exit sends z");
 
   // side 1 = left edge
   RevReset(app,log);app.side=1;RevEnter(app,720,500000);
-  RevCheck(log.Warps.Count==1&&log.Warps[0].X==0&&log.Warps[0].Y==540,"side1: enters at left edge");
+  RevCheck(log.Warps.Count==1&&log.Warps[0].X==24&&log.Warps[0].Y==540,"side1: enters 24px inside the left edge");
   log.Clear();
   app.Receive(Frame('n',0,-10),1024);
   RevCheck(app.reverseControl,"side1: vertical motion on left edge does not exit");
   app.Receive(Frame('n',100,0),1024);
-  RevCheck(app.reverseControl&&app.reversePosX==150,"side1: inward (+150px) stays");
+  RevCheck(app.reverseControl&&app.reversePosX==174,"side1: inward (+150px) stays");
   app.Receive(Frame('n',-200,0),1024);
   RevCheck(!app.reverseControl,"side1: reaching the left edge exits");
   RevCheck(RevHasOp(RevDrainFrames(app),'z'),"side1: edge exit sends z");
 
   // side 2 = top edge, entry ratio is horizontal
   RevReset(app,log);app.side=2;RevEnter(app,720,500000);
-  RevCheck(log.Warps.Count==1&&log.Warps[0].X==960&&log.Warps[0].Y==0,"side2: enters at top edge, x from ratio (959.5 rounds to 960)");
+  RevCheck(log.Warps.Count==1&&log.Warps[0].X==960&&log.Warps[0].Y==24,"side2: enters 24px inside the top edge, x from ratio (959.5 rounds to 960)");
   log.Clear();
   app.Receive(Frame('n',10,0),1024);
   RevCheck(app.reverseControl,"side2: horizontal motion on top edge does not exit");
   app.Receive(Frame('n',0,100),1024);
-  RevCheck(app.reverseControl&&app.reversePosY==150,"side2: inward (+150px) stays");
+  RevCheck(app.reverseControl&&app.reversePosY==174,"side2: inward (+150px) stays");
   app.Receive(Frame('n',0,-200),1024);
   RevCheck(!app.reverseControl,"side2: reaching the top edge exits");
   RevCheck(RevHasOp(RevDrainFrames(app),'z'),"side2: edge exit sends z");
 
   // side 3 = bottom edge
   RevReset(app,log);app.side=3;RevEnter(app,720,500000);
-  RevCheck(log.Warps.Count==1&&log.Warps[0].X==960&&log.Warps[0].Y==1079,"side3: enters at bottom edge, x from ratio");
+  RevCheck(log.Warps.Count==1&&log.Warps[0].X==960&&log.Warps[0].Y==1055,"side3: enters 24px inside the bottom edge, x from ratio");
   log.Clear();
   app.Receive(Frame('n',10,0),1024);
   RevCheck(app.reverseControl,"side3: horizontal motion on bottom edge does not exit");
   app.Receive(Frame('n',0,-100),1024);
-  RevCheck(app.reverseControl&&app.reversePosY==929,"side3: inward (-150px) stays");
+  RevCheck(app.reverseControl&&app.reversePosY==905,"side3: inward (-150px) stays");
   app.Receive(Frame('n',0,200),1024);
   RevCheck(!app.reverseControl,"side3: reaching the bottom edge exits");
   RevCheck(RevHasOp(RevDrainFrames(app),'z'),"side3: edge exit sends z");
@@ -348,7 +364,7 @@ partial class Bridge {
   RevReset(app,log);app.side=0;RevEnter(app,720,500000);log.Clear();
   app.Receive(Frame('M',-20,0),1024);
   RevCheck(app.reverseControl&&log.Mouse.Count==1&&log.Mouse[0].Flags==(RevMove|RevAbsolute)&&
-   app.reversePosX==1889,"forward M(-20,0) injects an inward absolute mouse move");
+   app.reversePosX==1865,"forward M(-20,0) injects an inward absolute mouse move from the 24px inset");
   log.Clear();
   app.Receive(Frame('B',513,0),1024);app.Receive(Frame('B',514,0),1024);
   RevCheck(log.Mouse.Count==2&&log.Mouse[0].Flags==RevLeftDown&&log.Mouse[1].Flags==RevLeftUp,
@@ -530,7 +546,7 @@ partial class Bridge {
   RevCheck(Math.Abs(app.reverseScale-1.5)<1e-12,"first enter scale 1.5");
   RevEnter(app,2160,100000);
   RevCheck(app.reverseControl&&Math.Abs(app.reverseScale-0.5)<1e-12,"re-entry while active recomputes scale");
-  RevCheck(log.Warps.Count==1&&log.Warps[0].X==1919&&log.Warps[0].Y==108,"re-entry re-warps to new ratio (0.1*1079=107.9 -> 108)");
+  RevCheck(log.Warps.Count==1&&log.Warps[0].X==1895&&log.Warps[0].Y==108,"re-entry re-warps 24px inside the edge to new ratio (0.1*1079=107.9 -> 108)");
   Console.WriteLine("OK gating (permission/ready/online/forward-control) and re-entry");
  }
 

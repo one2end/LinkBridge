@@ -2,6 +2,18 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.11] - 2026-12-26（Mac→Windows 反向控制进入即退出修复：跳转位移被当作移动 + 落点内缩）
+
+### 修复
+
+- 真机 `--trace` 实测（Windows 1.5.10 ↔ macOS `GeorgeMBA13`，OTi 7301 线，22:02–22:12）：每次 Mac 端尝试控制 Windows，Windows 都记录 `reverse enter side=2 …` 后 **14 ms / 7 ms** 即 `reverse edge exit side=2 x=946/969 y=0`；把 Windows 落点内缩 24px 复测后改为 `reverse enter side=0 …` 后 6–13 ms `reverse edge exit side=0 x=1919 y=523..540`（退出点 y≈539–540 正好等于 Mac 屏幕中心 478×1.1297）。表现为“鼠标刚穿过去就被弹回，穿梭要试好几次”。
+- 根因 A（Mac 端）：macOS 的鼠标移动事件 `kCGMouseEventDeltaX/Y` 是相对“上一次事件位置”的位置差。`reverseEnterLocked` 进入后把本机光标从共享边缘 `CGWarpMouseCursorPosition` 到屏幕中心，紧随其后的**第一个真实移动事件**把整段边缘→中心位移（如从 Mac 左边缘进入时 dx≈+735px）算进了 delta；此时事件 tap 已处于激活态，把它当作普通 `n` 帧发给 Windows，Windows 光标瞬间从落点跳过整屏直达对侧边缘 → 立即越边退出。
+- 根因 B（Windows 端）：`ReverseEnterLocked` 仅对 OTi 2213 路径做落点内缩，Mac 路径仍把光标放在共享边缘像素（`inset=0`）且立即 `reverseExitArmed=true`，因此进入后第一个带反方向分量的样本（22:02/22:03 的 `side=2` 记录即 dx=0、dy<0 的小回弹）也会立刻退出；而反方向 Windows→Mac 的 Mac 目标端一直是“落点内缩 24px、需再移回边缘才返回”，两侧不对称。
+- 修复 A（Mac，`Mac/ReverseInput.h`）：进入时置 `reverseSkipWarpMove=YES`，激活态丢弃中心跳转后的**第一个** MouseMoved/Dragged 样本（随后样本的 delta 已干净），退出时复位。不改变 i/n 协议。
+- 修复 B（Windows，`Windows/ReverseInput.cs`）：新增 `RevMacPathInset=24`，非 OTi（Mac↔Windows 7301）路径落点同样内缩 24px；退出条件仍为到达共享边缘，即需约 24px 回程才返回。OTi 2213 的 30px 落点与 armed 越边判断未改动。
+- 测试：Windows `Build.cmd` 全部通过（`Test.exe` 40 项、`ReverseInputTest.exe` 13 项；反向单测更新为“进入内缩 24px、进入后首个向外样本留在控制内且不发 z、累计回到边缘才退出”，OTi 30px armed 保留）。macOS 离线测试 `bash Mac/build.sh test` 的合成事件用例同步更新为“进入后第一个移动样本被丢弃、下一个正常转发”，由 GitHub Actions macOS job 执行。
+- 版本 1.5.11，两端需同时更新（Mac 修采集跳转、Windows 修落点内缩）；真机复验见验收记录 Z。
+
 ## [1.5.10] - 2026-12-26（修复边缘接受控制时停靠失败与残余跨线程提示）
 
 ### 修复
