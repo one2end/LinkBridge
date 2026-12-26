@@ -2,6 +2,15 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.8] - 2026-12-26（OTi 反控频繁退出修复）
+
+### 修复
+
+- **光标停靠竞态**：真机加入 `forward capture lost` 诊断后看到 `why=accept cursor=970,1439 center=1050,1409` 与 `why=mouse cursor=1222,1439 center=1228,1409`（y 差正好 30px 停靠内缩）。`Cursor.Position=center` 是异步的，立即 `GetCursorPos` 可能仍读到旧边缘位置，误判为“鼠标位置已改变”并释放控制。新增 `ParkForwardCursor()`：最多 20 次（受 1ms 计时器约束）重新停放并确认位置；进入控制先停稳；active 期间偶发未安全时先重停靠并吞掉过渡事件，仍失败才退出。`LoseForwardCapture` 仅在 `--trace` 时记录原因/坐标，便于后续排查。
+- **反向端错误越边退出（主因）**：`ReverseMoveLocked` 是 Mac→Windows 的规则：目标端进入反控时光标停在屏幕边缘，运动越过该边缘就自动退出；Windows OTi 源端发送的是从停靠中心计算的普通相对移动，向下/向边一步就被对端判越界，导致控制频繁中断。现在仅在 `cableLink=="OTi 2213"` 时关闭自动越边退出；仍可由 F9 或目标端本地键鼠抢回。原 7301 Windows↔Mac 语义不变。
+- 单测：`RevTestWindowsForwardInput` 增加 OTi Windows 目标端向外 M 运动后仍保持 reverseControl 的断言；原前向 M/B/W/K、非 OTi 边缘退出等断言继续通过。核心 40 + Reverse 13。
+- 版本 1.5.8，预发布测试版；需两端更新后做真实控制稳定性/手感验收。1.5.6 的 `forward capture lost` 旧日志来自 1.5.7 诊断构建；1.5.7 的跨线程/重连修复仍有效。
+
 ## [1.5.7] - 2026-12-26（重连不对称与跨线程断线修复）
 
 ### 修复

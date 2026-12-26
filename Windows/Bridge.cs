@@ -60,6 +60,16 @@ partial class Bridge:Form {
   Point p;
   return ready&&online&&permitted&&!stop&&!reverseControl&&GetCursorPos(out p)&&p==center;
  }
+ bool ParkForwardCursor(){
+  if(!ready||!online||!permitted||stop||reverseControl)return false;
+  Point p;
+  for(int i=0;i<20;i++){
+   Cursor.Position=center;
+   if(GetCursorPos(out p)&&p==center)return true;
+   Thread.Sleep(1);
+  }
+  return false;
+ }
  // While forwarding relative motion the local cursor is parked on the shared
  // edge: that is where it visually leaves this screen. Using the screen centre
  // made entry look unrelated to the topology for every direction.
@@ -79,7 +89,9 @@ partial class Bridge:Form {
  int AnchorAlong(Rectangle r){
   return side<2?returnY:(int)(returnY*(double)(r.Width-1)/Math.Max(1,r.Height-1));
  }
- void LoseForwardCapture(){
+ void LoseForwardCapture(string why=""){
+  Point p;GetCursorPos(out p);
+  Trace("forward capture lost why="+why+" cursor="+p.X+","+p.Y+" center="+center.X+","+center.Y+" ready="+ready+" online="+online+" permitted="+permitted+" reverse="+reverseControl+" active="+active);
   captureLosses++;Release();
  LinkNotice("鼠标位置已改变，已停止向对端转发输入",true);
  }
@@ -497,9 +509,7 @@ partial class Bridge:Form {
   // side and return slot chosen in EnterMac; parsing them here used to replace
   // the shared edge with two random bits and warp the cursor on release.
   center=EntryAnchor(side,r,AnchorAlong(r));
-  Point actual;
-  Cursor.Position=center;
-  if(!GetCursorPos(out actual)||actual!=center){LoseForwardCapture();role.ClearControl();Send('3');return;}
+  if(!ParkForwardCursor()){LoseForwardCapture("accept");role.ClearControl();Send('3');return;}
   role.Phase=LinkPhase.Active;
   Interlocked.Increment(ref forwardEpoch);active=true;
   // The peer already entered control when it accepted `1`; only sync gain.
@@ -561,7 +571,7 @@ partial class Bridge:Form {
    if(active){
     int k=Marshal.ReadInt32(d);
     if(k==120){Interlocked.Exchange(ref reverseF9Tick,Environment.TickCount);if((Marshal.ReadInt32(d,8)&128)==0)Release();return (IntPtr)1;}
-    if(!ForwardCursorSafe()){LoseForwardCapture();return (IntPtr)1;}
+    if(!ForwardCursorSafe()&&!ParkForwardCursor()){LoseForwardCapture("key");return (IntPtr)1;}
     Send('K',k,MapKey(k,(Marshal.ReadInt32(d,8)&128)==0));return (IntPtr)1;
    }
   }
@@ -571,7 +581,7 @@ partial class Bridge:Form {
  Point? lastSample;
  void CheckEdge(){
   Point p;
-  if(active){if(!stop&&!ForwardCursorSafe())LoseForwardCapture();return;}
+  if(active){if(!stop&&!ForwardCursorSafe()&&!ParkForwardCursor())LoseForwardCapture("tick");return;}
   if(!EdgeAllowed()||reverseControl||stop||!ready||!permitted||!edge.Checked||!GetCursorPos(out p)){lastSample=null;return;}
   Point? previous=lastSample;lastSample=p;
   if(!previous.HasValue||previous.Value==p||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return;
@@ -604,7 +614,13 @@ partial class Bridge:Form {
    }
    if(active){
     // The hook swallows the proposed move. The actual cursor must remain parked.
-    if(!ForwardCursorSafe()){LoseForwardCapture();return (IntPtr)1;}
+    if(!ForwardCursorSafe()){
+     // Cursor.Position/Cursor warp is asynchronous. Re-park instead of
+     // treating a still-settling warp as a stolen capture; swallow this event
+     // so its coordinates are not interpreted against the new anchor.
+     if(ParkForwardCursor())return (IntPtr)1;
+     LoseForwardCapture("mouse");return (IntPtr)1;
+    }
     if(msg==512){
      int dx=x-center.X,dy=y-center.Y;
      if(dx!=0||dy!=0)Send('M',dx,dy);

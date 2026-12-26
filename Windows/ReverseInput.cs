@@ -300,10 +300,14 @@ partial class Bridge {
   // Only motion that actually heads into/through the exit edge ends the session.
   // Entry parks the cursor exactly on that edge, so pure vertical (side 0/1) or
   // pure horizontal (side 2/3) motion there, or any motion away from it, stays.
-  bool exit=reverseSide==0?(ix>0&&nx>=w-1):
+  // Mac→Windows uses absolute edge-exit semantics. Windows→Windows over OTi
+  // sends relative motion while the target cursor starts at the edge, so
+  // treating an ordinary outward move as exit drops control constantly.
+  // On the OTi path an explicit F9 / local input takes control back instead.
+  bool exit=cableLink!="OTi 2213"&&(reverseSide==0?(ix>0&&nx>=w-1):
            reverseSide==1?(ix<0&&nx<=0):
            reverseSide==2?(iy<0&&ny<=0):
-                        (iy>0&&ny>=h-1);
+                        (iy>0&&ny>=h-1));
   reversePosX=Math.Max(0,Math.Min(w-1,nx));reversePosY=Math.Max(0,Math.Min(h-1,ny));
   ReverseAbsolute((int)reversePosX,(int)reversePosY,w,h);
   if(exit&&!reverseButtons[0]&&!reverseButtons[1]&&!reverseButtons[2]){
