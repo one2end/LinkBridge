@@ -39,6 +39,9 @@ partial class Bridge:Form {
  long handshakeStarted,lastHandshake;
  volatile string cableLink="USB";
  volatile bool deviceSeen,driverMissing,multipleCables,hotkeyAvailable;
+ volatile bool otiCable;
+ volatile string otiDrive="",otiRemoteState="";
+ volatile int otiFunctionType;
  volatile bool active;
  bool busy;
  long edgeBlockedUntil;
@@ -223,8 +226,17 @@ partial class Bridge:Form {
      // WinUSB interface, the cable/driver state is actionable rather than
      // "no cable". Interface-list errors or WinUsb_Initialize failures count.
      if(!occupied&&!multipleCables&&(deviceSeen||e.Message.IndexOf("Interface",StringComparison.OrdinalIgnoreCase)>=0||e.Message.IndexOf("WinUsb",StringComparison.OrdinalIgnoreCase)>=0))driverMissing=true;
-     string msg=occupied?"接口被占用 · 请退出原厂程序":multipleCables?"检测到多根对拷线 · 请只保留一根":driverMissing?"已识别对拷线 · 驱动接口未就绪":"未检测到对拷线 · 自动重试中";
-     Trace("link scan: "+msg+" ("+e.Message+")");
+     // The other supported OTi cable class (0EA0:2213) is a HID + USB Mass
+     // Storage bridge, not a WinUSB interface. Probe it read-only so the UI can
+     // distinguish "nothing is wired" from "this specific cable needs its own
+     // bridge path/software". No driver is installed or changed here.
+     OtiBridge.ProbeResult oti=null;
+     if(!occupied&&!multipleCables&&!deviceSeen)oti=OtiBridge.Probe();
+     otiCable=oti!=null&&oti.Found;
+     if(otiCable){otiDrive=oti.Drive;otiRemoteState=oti.RemoteState;otiFunctionType=oti.FunctionType;}
+     else{otiDrive="";otiRemoteState="";otiFunctionType=0;}
+     string msg=occupied?"接口被占用 · 请退出原厂程序":multipleCables?"检测到多根对拷线 · 请只保留一根":otiCable?"已识别 OTi 2213 对拷线 · 专用桥接尚未启用":driverMissing?"已识别对拷线 · 驱动接口未就绪":"未检测到对拷线 · 自动重试中";
+     Trace("link scan: "+msg+" ("+e.Message+") oti="+otiCable+" remote="+otiRemoteState+" drive="+otiDrive);
      UI(delegate{state.Text=msg;});
     }
    }
@@ -241,6 +253,7 @@ partial class Bridge:Form {
  }
  void Connect(IntPtr h){
   occupied=false;multipleCables=false;driverMissing=false;deviceSeen=true;cableOpen=true;
+  otiCable=false;otiDrive="";otiRemoteState="";otiFunctionType=0;
   Trace("Connect: opened interface");
   cableLink=Cable.Generation(h);
   Trace("link "+cableLink);
@@ -757,10 +770,11 @@ partial class Bridge:Form {
  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
  static bool TraceOn=Array.IndexOf(Environment.GetCommandLineArgs(),"--trace")>=0;
  static DateTime lastTickTrace=DateTime.MinValue;
- internal static string LinkIssueFor(bool cable,bool on,bool ready,bool recovering,bool occupied,bool deviceSeen,bool driverMissing,bool multiple){
+ internal static string LinkIssueFor(bool cable,bool on,bool ready,bool recovering,bool occupied,bool deviceSeen,bool driverMissing,bool multiple,bool oti=false){
   if(ready)return "ready";
   if(occupied)return "occupied";
   if(multiple)return "multiple-cables";
+  if(oti)return "oti-2213";
   if(driverMissing)return "driver-missing";
   if(on)return "handshaking";
   if(cable)return "waiting-peer";

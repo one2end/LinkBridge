@@ -22,7 +22,7 @@ tar xzf "$cache/alternate.tgz" -C "$tmp/sdk"
 unzip -q "$cache/compiler.zip" 'tasks/netcore/bincore/*' -d "$tmp"
 unzip -q "$cache/refs.zip" 'build/.NETFramework/v4.8/*' -d "$tmp"
 echo '2/3  Windows .NET Framework 4.8'
-src=(Windows/{Bridge,Controls,Browser,Folders,Cable,ProductUI,ShortcutManager,UiTokens,ReverseInput,Session,Layout,Settings,Transfers,WebUI}.cs)
+src=(Windows/{Bridge,Controls,Browser,Folders,Cable,ProductUI,ShortcutManager,UiTokens,ReverseInput,Session,Layout,Settings,Transfers,WebUI,OtiBridge,Deployment}.cs)
 wv2=(-r:"$PWD/Windows/lib/Microsoft.Web.WebView2.Core.dll" -r:"$PWD/Windows/lib/Microsoft.Web.WebView2.WinForms.dll")
 res=(-resource:"$PWD/Windows/web/index.html",LinkBridge.web.index.html)
 compile(){

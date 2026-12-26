@@ -83,10 +83,10 @@ svg{display:block}
 .grid-device{grid-template-areas:"topo" "caps" "xfer"}
 .grid-device.guiding{grid-template-areas:"guide" "topo" "caps" "xfer"}
 .grid-files{grid-template-areas:"share" "queue" "files"}
-.grid-diag{grid-template-areas:"hero" "tools" "guide" "adv"}
+.grid-diag{grid-template-areas:"hero" "tools" "software" "guide" "adv"}
 .topo-card{grid-area:topo}.guidecard{grid-area:guide}.caps{grid-area:caps;align-self:start}.xfer{grid-area:xfer}
 .sharecard{grid-area:share}.queuecard{grid-area:queue}.filescard{grid-area:files}
-.diag-hero-card{grid-area:hero}.diag-tools{grid-area:tools}.diag-guide{grid-area:guide}.adv{grid-area:adv}
+.diag-hero-card{grid-area:hero}.diag-tools{grid-area:tools}.diag-software{grid-area:software}.diag-guide{grid-area:guide}.adv{grid-area:adv}
 @media (min-width:700px){
   .grid-device{grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);grid-template-areas:"topo caps" "xfer caps"}
   .grid-device.guiding{grid-template-areas:"guide guide" "topo caps" "xfer caps"}
@@ -94,7 +94,7 @@ svg{display:block}
 }
 @media (min-width:640px){
   .grid-files{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"share queue" "files queue"}
-  .grid-diag{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero tools" "hero guide" "adv adv"}
+  .grid-diag{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero tools" "hero software" "hero guide" "adv adv"}
 }
 
 .card{
@@ -313,6 +313,9 @@ svg{display:block}
 .toolgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:7px}
 .toolgrid .btn{height:32px;padding:0 4px;font-size:11px}
 .diag-fault{font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.55;word-break:break-word}
+.diag-software .toolgrid{grid-template-columns:repeat(2,1fr)}
+.deploystat{font-size:10.5px;line-height:1.5;color:var(--ink-2);margin-top:5px;word-break:break-word}
+.deploystat b{color:var(--ink);font-weight:600}
 .guide{display:flex;gap:8px;font-size:11px;color:var(--ink-2);line-height:1.6;padding:6px 0}
 .guide+.guide{border-top:1px solid var(--line-2)}
 .guide .gic{width:15px;height:15px;color:var(--accent-2);flex:0 0 auto;margin-top:2px}
@@ -345,7 +348,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.3.0</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.4.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -568,6 +571,22 @@ details.adv[open] .chev{transform:rotate(180deg)}
             <button class="btn" id="openInboxBtn">打开收件箱</button>
           </div>
           <div class="diag-fault" id="diagFault">本次运行暂无中断</div>
+        </div>
+
+        <div class="card diag-software" id="softwareCard">
+          <div class="cardhead">
+            <span class="cap">软件与驱动</span>
+            <span class="tag off" id="driverTag">检测中</span>
+          </div>
+          <div class="deploystat" id="deploySummary">对端安装包尚未准备</div>
+          <div class="deploystat" id="cableSummary">当前线缆：未检测到直连通道</div>
+          <div class="toolgrid">
+            <button class="btn primary" id="deployPrepareBtn">准备对端安装包</button>
+            <button class="btn" id="deployCopyBtn" disabled>复制到文件夹…</button>
+            <button class="btn" id="deployOpenBtn" disabled>打开部署文件夹</button>
+            <button class="btn" id="cableSoftwareBtn" style="display:none">打开随线光盘</button>
+          </div>
+          <div class="diag-fault" id="driverTip">对端也需要同一版本的 LinkBridge；准备后可复制到 U 盘或共享目录。</div>
         </div>
 
         <div class="card diag-guide">
@@ -805,6 +824,10 @@ details.adv[open] .chev{transform:rotate(180deg)}
   $('copyDiagBtn').onclick=function(){send('copyDiag',null);};
   $('openLogBtn').onclick=function(){send('openLog',null);};
   $('openInboxBtn').onclick=function(){send('openInbox',null);};
+  $('deployPrepareBtn').onclick=function(){send('deployPrepare',null);};
+  $('deployCopyBtn').onclick=function(){send('deployCopy',null);};
+  $('deployOpenBtn').onclick=function(){send('deployOpen',null);};
+  $('cableSoftwareBtn').onclick=function(){send('cableSoftware',null);};
   $('clearTasks').onclick=function(){send('taskClear',null);};
   $('deviceXfer').onclick=function(){switchPage('files');};
   // Sending is available before the cable/peer is ready: local tasks wait in
@@ -875,6 +898,8 @@ details.adv[open] .chev{transform:rotate(180deg)}
       tip:'请确认另一台电脑也已启动 LinkBridge，并用同一根对拷线连接。两端都打开后会自动握手，不需要同一 Wi-Fi。'},
     'handshaking':{tag:'正在握手',tone:'accent',title:'已发现对端，正在建立双通道',steps:['done','current','pending'],
       tip:'已收到对端心跳，正在完成键鼠与文件通道握手。保持线缆连接，几秒内会自动就绪。'},
+    'oti-2213':{tag:'OTi 2213',tone:'warn',title:'发现 OTi 2213 专用对拷线',steps:['done','warn','pending'],
+      tip:'这根线使用 USB HID/大容量存储桥接，不是 7301 WinUSB 协议。当前版本已能识别它并读取桥接状态，但完整 OTi 桥接尚未启用。可到「诊断 → 软件与驱动」准备对端安装包、查看原厂光盘。'},
     'recovering':{tag:'正在恢复',tone:'accent',title:'连接中断，正在自动重连',steps:['current','pending','pending'],
       tip:'请确认线缆没有松动，且对端仍在运行。恢复后不会重放旧输入，未完成的文件需要重新发送。'}
   };
@@ -1018,18 +1043,18 @@ details.adv[open] .chev{transform:rotate(180deg)}
     updateGuide(s);
     /* header */
     var ts=$('topState');ts.textContent=s.state||'';ts.title=s.state||'';
-    var lvl=s.ready?'ok':(s.recovering||s.online||s.cable||s.deviceSeen?'warn':'danger');
+    var lvl=s.ready?'ok':(s.recovering||s.online||s.cable||s.deviceSeen||s.otiCable?'warn':'danger');
     $('connPill').className='pill '+lvl;
-    $('connPill').title=s.ready?'仅经 USB 对拷线直连，不经过局域网或云端':(s.cable?'已检测到对拷线，等待两端就绪':'尚未建立 USB 直连');
+    $('connPill').title=s.ready?'仅经 USB 对拷线直连，不经过局域网或云端':(s.cable?'已检测到对拷线，等待两端就绪':(s.otiCable?'已识别 OTi 2213 对拷线，当前用于软件与驱动准备':'尚未建立 USB 直连'));
     $('topDot').className='dot '+lvl;
-    $('pillTxt').textContent=s.ready?'已连接':(s.recovering?'重连中':(s.online?'握手中':(s.cable?'等待对端':(s.deviceSeen?(s.occupied?'接口被占用':(s.multipleCables?'多线冲突':(s.driverMissing?'驱动未就绪':'接口未就绪'))):'未连接'))));
+    $('pillTxt').textContent=s.ready?'已连接':(s.recovering?'重连中':(s.online?'握手中':(s.cable?'等待对端':(s.otiCable?'OTi 2213':(s.deviceSeen?(s.occupied?'接口被占用':(s.multipleCables?'多线冲突':(s.driverMissing?'驱动未就绪':'接口未就绪'))):'未连接')))));
 
     /* device nodes */
     $('selfName').textContent=s.selfName||'本机';
     $('selfName').title=s.selfName||'本机';
     var selfOn=!!(s.ready||s.online);
     $('selfState').className='st '+(selfOn?'ok':'');
-    var selfText=s.ready?'对拷线已连接':(s.online?'正在握手':(s.cable?'已检测到对拷线':(s.deviceSeen?(s.driverMissing?'驱动未就绪':'已识别对拷线'):'检测中')));
+    var selfText=s.ready?'对拷线已连接':(s.online?'正在握手':(s.cable?'已检测到对拷线':(s.otiCable?'OTi 2213':(s.deviceSeen?(s.driverMissing?'驱动未就绪':'已识别对拷线'):'检测中'))));
     $('selfState').innerHTML='<i class="dot '+(selfOn?'ok':'')+'"></i><span>'+selfText+'</span>';
     var peerName=s.ready?(s.peerName||'对端'):'对端';
     $('peerName').textContent=peerName;$('peerName').title=peerName;
@@ -1086,6 +1111,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     else if(s.recovering){head='连接已中断 · 自动重连中';lv='warn';}
     else if(s.occupied){head='USB 接口被占用';lv='danger';}
     else if(s.multipleCables){head='检测到多根对拷线';lv='danger';}
+    else if(s.otiCable){head='已识别 OTi 2213 对拷线';lv='warn';}
     else if(s.driverMissing){head='已识别对拷线 · 驱动接口未就绪';lv='warn';}
     else if(s.online){head='正在握手';lv='warn';}
     else if(s.cable){head='已检测到对拷线 · 等待对端';lv='warn';}
@@ -1107,6 +1133,27 @@ details.adv[open] .chev{transform:rotate(180deg)}
     $('diagPerm').textContent=s.shareActive?'允许访问共享目录':'未开放共享访问';
     $('diagFault2').textContent=s.fault||'本次运行暂无中断';
     $('inputSummary').textContent=s.inputSummary||'—';
+
+    /* software & driver deployment */
+    var oti=!!s.otiCable;
+    var dt=$('driverTag'),ds=$('deploySummary'),cs=$('cableSummary'),tip=$('driverTip');
+    if(oti){dt.textContent='OTi 2213';dt.className='tag warn';
+      cs.textContent='当前线缆：OTi 2213（'+(s.otiRemoteState||'状态未知')+'）· '+(s.otiDrive||'虚拟光盘未挂载');
+      tip.textContent='OTi 2213 使用系统 HID/大容量存储驱动；当前 LinkBridge 仅识别并探测，完整 OTi 桥接传输尚未启用。可打开随线虚拟光盘查看原厂软件与说明。';
+    }else if(s.ready){dt.textContent='USB 直连';dt.className='tag ok';
+      cs.textContent='当前线缆：OTi 7301 · 双通道已就绪';
+      tip.textContent='对端也需要同一版本的 LinkBridge。7301 线两端需安装 MI_05 WinUSB 驱动；不要从不可信来源安装驱动。';
+    }else if(s.cable||s.deviceSeen){dt.textContent=s.driverMissing?'WinUSB 待检查':'WinUSB';dt.className='tag '+(s.driverMissing?'warn':'ok');
+      cs.textContent=s.cable?'当前线缆：OTi 7301 · WinUSB 通道已打开':'当前线缆：OTi 7301 · WinUSB 驱动未就绪';
+      tip.textContent=s.driverMissing?'7301 线需要为接口 MI_05 安装 WinUSB 驱动；若被原厂程序占用，请先退出原厂程序。':'对端也需要同一版本的 LinkBridge；7301 线两端均需 WinUSB 驱动。';
+    }else{dt.textContent='未检测到线';dt.className='tag off';
+      cs.textContent='当前线缆：未检测到 LinkBridge 直连通道';
+      tip.textContent='准备对端安装包后可复制到 U 盘或共享目录；对端也需要同一版本的 LinkBridge 和匹配的对拷线驱动。';
+    }
+    ds.textContent=s.deployReady?'对端安装包已准备 · 可复制到 U 盘或共享目录':'对端安装包尚未准备（点击下方按钮生成）';
+    $('deployCopyBtn').disabled=!s.deployReady;
+    $('deployOpenBtn').disabled=!s.deployReady;
+    $('cableSoftwareBtn').style.display=(oti&&s.otiDrive)?'':'none';
 
     /* relative layout */
     if(!drag&&typeof s.relX==='number'&&typeof s.relY==='number'){
