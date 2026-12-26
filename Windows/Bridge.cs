@@ -141,6 +141,14 @@ partial class Bridge:Form {
   }
   wake.Set();
  }
+ void SendOtiTEcho(){
+  // A T echo carries a one-byte body so it is never itself echoed (avoids a
+  // ping-pong loop while still allowing a ready peer to answer a reconnecting
+  // peer's fresh T request).
+  byte[] f=Frame('T',nonce,peer,new byte[]{1});
+  lock(urgent){FlushMotion();urgent.Enqueue(f);}
+  wake.Set();
+ }
  byte[] NextInput(){
   lock(urgent){
    if(urgent.Count==0)FlushMotion();

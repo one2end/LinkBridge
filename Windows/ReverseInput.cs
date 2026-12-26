@@ -323,7 +323,7 @@ partial class Bridge {
   if(down&&!ReversePositionMatches()){
     misplacedClicks++;
     ReverseExitLocked(true,false);
-    LinkNotice("Windows 光标位置不一致，已拦截点击并归还控制",true);
+   UI(delegate{LinkNotice("Windows 光标位置不一致，已拦截点击并归还控制",true);});
     return;
   }
   reverseButtons[button]=down;

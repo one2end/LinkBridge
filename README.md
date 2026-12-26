@@ -1,10 +1,11 @@
-# LinkBridge 1.5.6
+# LinkBridge 1.5.7
 
 通过 USB 对拷线在 Windows 与 macOS 之间、以及两台 Windows 之间共享键鼠、剪贴板和文件。仅连接可信设备。
 
 [下载最新版本](https://github.com/one2end/LinkBridge/releases/latest) · [迭代计划](docs/迭代计划.md) · [发布流程](docs/发布流程.md) · [验收与验证记录](docs/验收与验证记录.md) · [更新日志](CHANGELOG.md)
 
-**1.5.6（键鼠卡顿延迟优化）**：OTi 2213 输入轮询循环此前调用 `Thread.Sleep(5)`，在 Windows 默认计时器分辨率下实测每次约 **15.6 ms**（即使 `Sleep(1)` 也约 15.6 ms），两端叠加使鼠标/键盘出现明显卡顿。1.5.6 在 OTi 会话期间调用 `timeBeginPeriod(1)`，实测 `Sleep(1)`≈**1.79 ms**、`Sleep(2)`≈**2.65 ms**；控制中（active / 对端反控）轮询间隔降为 1 ms、空闲为 3 ms，退出时恢复计时器设置。**两端都需 1.5.6**；被控端仍需手动开启「允许对端控制本机键鼠」。手感复验待做。
+**1.5.7 修复（“这边重连、那边仍已连接”）**：(1) 反控点击位置不一致时，OTi 接收线程直接调用 WebView2 提示，抛 `CoreWebView2 can only be accessed from the UI thread` 使会话立即重置；提示现在改回 UI 线程。(2) 重连时仍存活且已 ready 的一端此前只在“首次”ready 时回发 `T`，导致重启端一直卡在未就绪；现在 Windows OTi 路径对所有 `T` 请求（len=0）都会回发带 1 字节标记的 echo，且 echo 本身不再触发回显，避免循环。**两端都需 1.5.7**；被控端仍需手动开启「允许对端控制本机键鼠」。
+**1.5.6（键鼠卡顿延迟优化）**：OTi 2213 输入轮询循环此前调用 `Thread.Sleep(5)`，在 Windows 默认计时器分辨率下实测每次约 **15.6 ms**（即使 `Sleep(1)` 也约 15.6 ms），两端叠加使鼠标/键盘出现明显卡顿。1.5.6 在 OTi 会话期间调用 `timeBeginPeriod(1)`，实测 `Sleep(1)`≈**1.79 ms**、`Sleep(2)`≈**2.65 ms**；控制中（active / 对端反控）轮询间隔降为 1 ms、空闲为 3 ms，退出时恢复计时器设置。
 **1.5.5（Windows↔Windows OTi 2213 已实机验证）**：修复 Windows 控制请求 `1` 的 `(side<<16)|height, 沿边像素` 被错误当成 Mac `(height, 0..1e6 比例)` 而断线的问题；等待确认时边缘轮询不再重复请求。真实双机（`GEORGEAMD-PC` ↔ `LINK_VEST`）已验证：双方 ready、双向键鼠控制与 F9/边缘返回、文本剪贴板、131 KiB/256 KiB 文件上传及对端 SHA-256 校验保存、关闭重开后的自动重连。
 **1.5.4 新增（显式远程控制授权）**：Windows 设备页新增「允许对端控制本机键鼠」开关，默认关闭并保存到本地 `settings.txt`。此前 `allowRemote` 固定为 false 且界面没有开关，对端请求控制会被自动拒绝；现在需要在**被控端**手动打开该开关。
 **1.5.3 修复（Windows↔Windows `T` 确认回发）**：两端 1.5.2 能接受两种 `T` 方向，但谁先就绪谁就停止发送 `T`；若另一方错过对方早先的 `T`，就会单方面卡在 `ready=false`。Windows OTi 窗口首次接受 `T` 时回发一次 `T`（后续不再回发，避免回声循环），确保双方都能进入就绪。
@@ -24,7 +25,7 @@
 
 ## 首次直连（三步）
 
-1. 使用支持数据传输的 USB 对拷线连接两台电脑。OTi `0EA0:7301` 在 Windows 需要为 MI_05 接口安装 WinUSB 驱动；OTi `0EA0:2213` 使用系统 HID/存储驱动，但 1.5.6 只支持**两台 Windows 且两端同为 LinkBridge 1.5.6+**（macOS 尚未实现 OTi 隧道）。仅充电线无法工作。
+1. 使用支持数据传输的 USB 对拷线连接两台电脑。OTi `0EA0:7301` 在 Windows 需要为 MI_05 接口安装 WinUSB 驱动；OTi `0EA0:2213` 使用系统 HID/存储驱动，但 1.5.7 只支持**两台 Windows 且两端同为 LinkBridge 1.5.7+**（macOS 尚未实现 OTi 隧道）。仅充电线无法工作。
 2. 两端都启动同一版本 LinkBridge。macOS 首次使用需在「系统设置 → 隐私与安全性」允许辅助功能与输入监控；Windows 无需管理员权限常驻。使用 2213 线时建议先退出原厂共享程序，避免争用虚拟光驱通道。
 3. 在「文件」页拖入文件或点击「发送文件…」即可入队；未连接时任务显示「等待连接后发送」，连接就绪会自动依次发送。尚未开始的本机排队文件在退出后仍保留，下次启动恢复（已开始/已完成的任务不重放）。已完成任务可点「打开位置」在资源管理器中定位。就绪后可在「设备」页请求控制，或把鼠标移到对应屏幕边缘。拔线或退出会立即终止远程输入；仍有传输或排队任务时退出前会二次确认。
 
@@ -35,19 +36,19 @@
 | 对拷线 | 当前状态 |
 | --- | --- |
 | OTi `0EA0:7301`（MI_05 WinUSB） | LinkBridge 既有直连协议；需要 Windows 为接口 MI_05 安装 WinUSB 驱动。被 LinkEngKM / SmartData 等原厂程序占用时需先退出原厂程序。 |
-| OTi `0EA0:2213`（Android+Mac / MacKMLink 类） | **Windows↔Windows**：LinkBridge 私有 OTi 桥接（64 KiB SCSI 隧道），两端需要同为 **1.5.6+**，不依赖原厂 GO! Bridge 或额外驱动；与官方软件、macOS 客户端不互通。真机已验证双向心跳/双方 ready、文本剪贴板、文件上传/对端校验、双向键鼠控制与重连；1.5.6 进一步降低输入轮询延迟，键鼠需被控端手动开启授权。 |
+| OTi `0EA0:2213`（Android+Mac / MacKMLink 类） | **Windows↔Windows**：LinkBridge 私有 OTi 桥接（64 KiB SCSI 隧道），两端需要同为 **1.5.7+**，不依赖原厂 GO! Bridge 或额外驱动；与官方软件、macOS 客户端不互通。真机已验证心跳/ready、文本剪贴板、文件上传/对端校验、双向键鼠控制；1.5.6 降延迟，1.5.7 修复重连不对称/跨线程断线，键鼠需被控端手动开启授权。 |
 
-### OTi 2213 Windows↔Windows（1.5.6 延迟优化）
+### OTi 2213 Windows↔Windows（1.5.7 重连修复）
 
 - 两端都用 USB 连接这根 2213 线并在 Windows 上启动同一版本 LinkBridge；不需要原厂 GO! Bridge/MacKMLink，也不需要为 2213 安装 WinUSB。
 - 客户端识别虚拟光驱后打开 OTi SCSI 通道：用 `D8 00 03` 轮询、`D9 28/64` 读取、`D9 2A/FF` 写入 64 KiB 块；把最多 60 个既有 LB5 帧（每帧 1024 字节）打包成一个私有 `0x7B` 载荷块，头部带 20 字节尾镜像校验。心跳、剪贴板、文件与共享浏览仍复用现有 LB5/LB6 逻辑。
 - Windows 目标端把源端的 `M/B/W/K` 前向帧映射到既有 `ReverseInput` 注入原语；本地键鼠或 F9 仍可抢回控制，退出时释放按键与鼠标按钮。
-- **真机验证（两端 1.5.5，Windows 11）**：双方 `online=True ready=True`；控制请求被接受后 `active=True` 持续多秒，用户确认对端光标/输入有响应，F9 返回后 `active=False`，反向会话日志 `reverse enter side=3 macH=1080 scale=1.3333` 与 `reverse edge exit` 也通过；文本剪贴板有 `clipboard send/recv` 与“已同步对端文本”；关闭本机重开后可自动重连，并再次发送 131 KiB 测试文件，对端校验并保存。1.5.3 时已发送过 256 KiB 文件。**1.5.6 的延迟优化需两端更新后做手感复验。**
+- **真机验证（两端 1.5.5，Windows 11）**：双方 `online=True ready=True`；控制请求被接受后 `active=True` 持续多秒，用户确认对端光标/输入有响应，F9 返回后 `active=False`，反向会话日志 `reverse enter side=3 macH=1080 scale=1.3333` 与 `reverse edge exit` 也通过；文本剪贴板有 `clipboard send/recv` 与“已同步对端文本”；关闭本机重开后可自动重连，并再次发送 131 KiB 测试文件，对端校验并保存。1.5.3 时已发送过 256 KiB 文件。**1.5.6 延迟优化与 1.5.7 重连修复需两端更新后复验。**
 - **仍需注意**：文件名含中文/特殊字符、超大文件、远端主动发文件到本机（下载/文件浏览）、文件剪贴板、多显示器与高 DPI 键鼠、真实 Explorer 拖放、资源管理器弹窗、部署包在对端加载、断点续传、Mos 滚轮、认证/加密、macOS 公证等尚未逐项人工验证。Mac 端未实现 OTi 隧道，与官方 GO! Bridge 不互通（按需求不需要）。
 
 「诊断 → 软件与驱动」还提供对端部署：
 
-- **准备对端安装包**：把当前 LinkBridge.exe、3 个 WebView2 运行库、界面资源与 `README-对端安装.txt` 组装到 `%LOCALAPPDATA%\LinkBridge\deploy\LinkBridge-Peer-Setup`；对端需要同一版本的 LinkBridge（2213 桥接要求 1.5.6+）。
+- **准备对端安装包**：把当前 LinkBridge.exe、3 个 WebView2 运行库、界面资源与 `README-对端安装.txt` 组装到 `%LOCALAPPDATA%\LinkBridge\deploy\LinkBridge-Peer-Setup`；对端需要同一版本的 LinkBridge（2213 桥接要求 1.5.7+）。
 - **复制到文件夹…**：选择一个 U 盘、共享目录或其他可访问位置，将整个安装包复制过去。
 - **打开部署文件夹 / 打开随线光盘**：分别定位生成的安装包与 OTi 2213 虚拟光盘。
 - LinkBridge 不会替用户运行未知安装器、下载或分发第三方驱动；驱动/原厂软件请使用线缆随附光盘或可信来源。
