@@ -37,8 +37,8 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 <key>CFBundleName</key><string>LinkBridge</string>
 <key>CFBundleIconFile</key><string>LinkBridge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.5.12</string>
-<key>CFBundleShortVersionString</key><string>1.5.12</string>
+<key>CFBundleVersion</key><string>1.6.0</string>
+<key>CFBundleShortVersionString</key><string>1.6.0</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSDownloadsFolderUsageDescription</key><string>保存来自 Windows 的文件</string>
@@ -48,7 +48,20 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 </dict></plist>
 EOF
 xcrun clang -arch "$(uname -m)" -O2 -fobjc-arc -fblocks -framework Cocoa -framework ApplicationServices -I"$prefix/include/libusb-1.0" main.m "$prefix/lib/libusb-1.0.a" -framework IOKit -framework Security -o "$app/Contents/MacOS/LinkBridge"
-codesign --force --sign - "$app"
+# Prefer the persistent local signing identity: an ad-hoc signature yields a
+# per-build cdhash requirement, so every rebuild loses the macOS Accessibility
+# and Input Monitoring grants. The keychain holds a throwaway self-signed
+# "code signing" certificate created once on this Mac; its requirement is
+# identifier + certificate root, stable across rebuilds.
+sign_keychain="$HOME/Library/Keychains/lbcodesign.keychain-db"
+sign_identity="LinkBridge Local Code Signing"
+sign_pass_file="$HOME/Library/Keychains/lbcodesign.pass"
+if [ -f "$sign_keychain" ] && security find-identity -p codesigning "$sign_keychain" 2>/dev/null | grep -q "$sign_identity"; then
+  if [ -f "$sign_pass_file" ]; then security unlock-keychain -p "$(cat "$sign_pass_file")" "$sign_keychain" >/dev/null 2>&1 || true; fi
+  codesign --force --keychain "$sign_keychain" --sign "$sign_identity" "$app"
+else
+  codesign --force --sign - "$app"
+fi
 output="${LB_OUTPUT:-../dist/mac-only}"
 mkdir -p "$output"
 ditto -c -k --keepParent "$app" "$output/LinkBridge-Mac.zip"
@@ -81,11 +94,11 @@ static Packet packet(char op,int x,int y,const void*p,int n){
 static Packet sent[4096];
 static int sentCount;
 static void writeUSB(Packet b){if(sentCount<4096)sent[sentCount++]=b;}
-static CGPoint warped[1024];
-static int warpCount;
-static BOOL reverseTestWarpCursor(CGPoint p){
- if(warpCount<1024)warped[warpCount]=p;
- warpCount++;
+static int freezeCount,thawCount;
+static BOOL cursorFrozen;
+static BOOL reverseTestCursorFreeze(BOOL frozen){
+ if(frozen)freezeCount++; else thawCount++;
+ cursorFrozen=frozen;
  return YES;
 }
 static int localReturns;
@@ -107,7 +120,7 @@ static void expectFrame(int i,char op,int x,int y,int line){
  }
 }
 #define EXPECT_FRAME(i,op,x,y) expectFrame(i,op,x,y,__LINE__)
-static void resetCapture(void){sentCount=0;warpCount=0;}
+static void resetCapture(void){sentCount=0;freezeCount=0;thawCount=0;}
 static void resetWorld(void){
  if(atomic_load(&reverseActive))reverseInputExit(NO);
  resetCapture();reverseEdgeAfter=0;
@@ -279,18 +292,17 @@ static void testEdgeEntryAndMotion(void){
  CHECK(atomic_load(&reverseActive));
  EXPECT_FRAME(0,'i',800,500000);
  CHECK(sentCount==1);
- CHECK(warpCount==1&&warped[0].x==500&&warped[0].y==400);
- // One centre warp on entry; no cursor resets on the motion path.
- // The first move event after the warp carries the edge->centre displacement
- // in its delta fields on macOS; it must be dropped instead of becoming `n`.
+ CHECK(freezeCount==1&&cursorFrozen);
+ // No warp on entry: the pointer stays at the edge and is only hidden and
+ // detached (CGAssociate(false)). Every move sample forwards its HID delta.
  resetCapture();
  feedMove(520,410,YES);
- CHECK(sentCount==0);
- CHECK(warpCount==0);
- feedMove(530,415,YES);
- EXPECT_FRAME(0,'n',30,15);
+ EXPECT_FRAME(0,'n',20,10);
  CHECK(sentCount==1);
- CHECK(warpCount==0);
+ feedMove(530,415,YES);
+ EXPECT_FRAME(1,'n',30,15);
+ CHECK(sentCount==2);
+ CHECK(freezeCount==0);
  resetCapture();
  CGEventRef stationary=CGEventCreateMouseEvent(NULL,kCGEventMouseMoved,CGPointMake(0,0),0);
  CGEventSetIntegerValueField(stationary,kCGMouseEventDeltaX,-7);
@@ -299,7 +311,7 @@ static void testEdgeEntryAndMotion(void){
  EXPECT_FRAME(0,'n',-7,3);
  CGEventSetIntegerValueField(stationary,kCGEventSourceUserData,LB_SYNTHETIC_TAG);
  CHECK(cb(kCGEventMouseMoved,stationary)==stationary);
- CHECK(sentCount==1&&warpCount==0);CFRelease(stationary);
+ CHECK(sentCount==1&&freezeCount==0);CFRelease(stationary);
  // Dragging sends n frames too.
  resetCapture();
  feedMouse(kCGEventLeftMouseDown,500,400,kCGMouseButtonLeft,YES);
@@ -351,7 +363,7 @@ static void testEdgeEntryAndMotion(void){
  CHECK(reverseInputHandle(packet('z',0,0,NULL,0))==YES);
  CHECK(!atomic_load(&reverseActive));
  CHECK(sentCount==0);
- CHECK(warpCount==1&&warped[0].x==0&&warped[0].y==400); // pre-entry point (-1,400) clamped to the edge
+ CHECK(thawCount==1&&!cursorFrozen); // exit re-associates and shows the cursor where it stayed
  resetCapture();
  feedMove(500,400,NO);
  CHECK(sentCount==0);
@@ -437,6 +449,13 @@ static void testKeysAndModifiers(void){
  feedKey(kCGEventFlagsChanged,59,0,NO,YES);
  EXPECT_FRAME(3,'j',0x5B,0);
  CHECK(sentCount==4);
+ // Right Control maps to VK_RWIN (0x5C); releasing clears the tracked Win key.
+ resetCapture();
+ feedKey(kCGEventFlagsChanged,62,kCGEventFlagMaskControl,NO,YES);
+ EXPECT_FRAME(0,'j',0x5C,1);
+ feedKey(kCGEventFlagsChanged,62,0,NO,YES);
+ EXPECT_FRAME(1,'j',0x5C,0);
+ CHECK(sentCount==2);
  atomic_store(&reverseCtrlToWin,false);
  reverseModsSent=savedModsSent;
  reverseCtrlWinDown=NO;
@@ -455,7 +474,7 @@ static void testKeysAndModifiers(void){
  CHECK(!atomic_load(&reverseActive));
  EXPECT_FRAME(0,'z',0,0);
  CHECK(sentCount==1);
- CHECK(warpCount>=1);
+ CHECK(thawCount>=1&&!cursorFrozen);
  CHECK(reverseF9Down);
  // The F9 key-up after exiting is swallowed, then a repeat is ignored too.
  resetCapture();
@@ -523,7 +542,7 @@ static void testGatingMutexAndKeepalive(void){
  CHECK(!atomic_load(&reverseActive));
  EXPECT_FRAME(0,'z',0,0);
  CHECK(sentCount==1);
- CHECK(warpCount==1);
+ CHECK(thawCount==1&&!cursorFrozen);
  atomic_store(&control,NO);
  // Every eligibility flag gates the callback and the event passes through.
  resetWorld();
@@ -539,9 +558,7 @@ static void testGatingMutexAndKeepalive(void){
  atomic_store(&ready,true);
  atomic_store(&connected,false);feedMove(520,400,NO);CHECK(sentCount==0);
  atomic_store(&connected,true);
- feedMove(520,400,YES); // first move that reaches the active branch: warp sample dropped
- CHECK(sentCount==0);
- feedMove(520,400,YES);
+ feedMove(520,400,YES); // first move that reaches the active branch forwards its delta
  EXPECT_FRAME(0,'n',20,0);
  CHECK(sentCount==1);
  // Keepalive n(0,0) after a quiet second; not repeated while still fresh;

@@ -288,6 +288,9 @@ void DispatchReverse(char op,int x,int y,int len){
    for(int i=held.Count-1;i>=0;i--)ReverseKey(held[i],false);
   }
   ReverseApplyModsLocked(0);
+  // Defensive: Windows/Super injected for Mac Control→Win must never survive a
+  // handoff even if its key-up frame was lost or never tracked.
+  ReverseKey(0x5B,false);ReverseKey(0x5C,false);
  }
 
  void ReverseApplyModsLocked(int mods){

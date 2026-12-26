@@ -207,7 +207,8 @@ static void button(int i,bool d){
 enum { WheelAuto=0, WheelOriginal=1, WheelInvert=2 };
 static NSMenu *wheelMenu;
 static atomic_bool invertWindowsWheel,legacyWheel;
-static atomic_uint wheelReceived,wheelPosted;
+static atomic_uint wheelReceived,wheelPosted,wheelLoopback;
+static CGEventSourceRef wheelEventSource;
 static NSMenuItem *wheelCompatibility,*wheelRoute;
 static atomic_bool directWheel;
 static atomic_uint wheelDirectCount;
@@ -267,6 +268,20 @@ static BOOL sendWheelToWindow(CGEventRef e,CGPoint point,NSArray *windows){
  }
  return NO;
 }
+// Oink's inject.rs: a shared HIDSystemState event source tagged with our
+// userData and zero suppression interval. Events created with a NULL source
+// (private state) are ignored or mishandled by more and more macOS apps and by
+// Mos; a HID-state source behaves like hardware-originated wheel input.
+static CGEventSourceRef scrollEventSource(void){
+ if(!wheelEventSource){
+  wheelEventSource=CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+  if(wheelEventSource){
+   CGEventSourceSetUserData(wheelEventSource,LB_SYNTHETIC_TAG);
+   CGEventSourceSetLocalEventsSuppressionInterval(wheelEventSource,0.0);
+  }
+ }
+ return wheelEventSource;
+}
 static void scrollFromWindows(int delta){
  if(delta<INT16_MIN||delta>UINT16_MAX)return;
  delta=(int16_t)delta;
@@ -280,11 +295,10 @@ static void scrollFromWindows(int delta){
  int amount=sum/40;wheelRemainder=sum%40;
  if(!amount)return;
  if(invert)amount=-amount;
- CGEventRef e=CGEventCreateScrollWheelEvent(NULL,legacy?kCGScrollEventUnitLine:kCGScrollEventUnitPixel,1,amount);
+ CGEventRef e=CGEventCreateScrollWheelEvent2(scrollEventSource(),legacy?kCGScrollEventUnitLine:kCGScrollEventUnitPixel,2,amount,0,0);
  if(!e)return;
  // Keep the native line event intact, including its system timestamp and cursor location.
  if(!legacy){
-  CGEventSetLocation(e,pos);
   CGEventSetIntegerValueField(e,kCGScrollWheelEventIsContinuous,1);
   CGEventSetIntegerValueField(e,kCGScrollWheelEventPointDeltaAxis1,amount);
  }
@@ -294,8 +308,16 @@ static void scrollFromWindows(int delta){
   sent=sendWheelToWindow(e,pos,windows);
  }
  if(sent){wheelDirectCount++;CFRelease(e);}
- else{CGEventSetLocation(e,pos);post(e);}
+ else{
+  CGEventSetLocation(e,pos);
+  CGEventSetFlags(e,0);
+  CGEventSetIntegerValueField(e,kCGEventSourceUserData,LB_SYNTHETIC_TAG);
+  CGEventPost(kCGHIDEventTap,e);
+  CFRelease(e);
+ }
  wheelPosted++;
+ unsigned posted=atomic_load(&wheelPosted);
+ if(posted<=4){fprintf(stderr,"LB_WHEEL post=%u delta=%d amount=%d legacy=%d direct=%d src=%d\n",posted,delta,amount,legacy?1:0,sent?1:0,scrollEventSource()!=NULL);fflush(stderr);}
 }
 static void releaseInput(void){
  wheelRemainder=0;
@@ -335,6 +357,9 @@ static BOOL enterForwardControl(Packet b,BOOL reply){
 }
 static void peerRequestsControl(Packet b){
  if(!session.peerV2||!ready||!authorized||!allowControl||control||atomic_load(&reverseActive)){
+  fprintf(stderr,"LB_CONTROL_REJECT peer2=%d ready=%d auth=%d allow=%d control=%d reverse=%d\n",
+          session.peerV2?1:0,ready?1:0,authorized?1:0,allowControl?1:0,control?1:0,atomic_load(&reverseActive)?1:0);
+  fflush(stderr);
   writeUSB(packet('3',remote,cookie,NULL,0));return;
  }
  if(session.requesting){
@@ -625,10 +650,10 @@ static void receive(int inEP){
  @synchronized(reverseInputLock()){
   NSString *owner=control?@"Windows 控制 Mac":reverseActive?@"Mac 控制 Windows":@"本机控制";
   NSString *tapOK=reverseTap&&CFMachPortIsValid(reverseTap)&&CGEventTapIsEnabled(reverseTap)?@"正常":@"未启动，请检查权限后重新检测";
-  details=[NSString stringWithFormat:@"%@  ·  监听%@\n辅助功能 %@    输入监控 %@\n反向进入 %lu    退出 %lu    确认超时 %lu\n监听被停用 %lu    定位失败 %lu    队列溢出 %lu\n待发送 %u    未映射按键 %lu\nWindows 滚轮   收到 %u    投递 %u    其中直送 %u    %@\n最近中断   %@",
+  details=[NSString stringWithFormat:@"%@  ·  监听%@\n辅助功能 %@    输入监控 %@\n反向进入 %lu    退出 %lu    确认超时 %lu\n监听被停用 %lu    定位失败 %lu    队列溢出 %lu\n待发送 %u    未映射按键 %lu\nWindows 滚轮   收到 %u    投递 %u    其中直送 %u    回环 %u    %@\n最近中断   %@",
     owner,tapOK,AXIsProcessTrusted()?@"已授权":@"未授权",CGPreflightListenEventAccess()?@"已授权":@"未授权",
     reverseStats.entries,reverseStats.exits,reverseStats.ackTimeouts,reverseStats.tapDisabled,
-    reverseStats.warpFailures,reverseStats.overflows,pendingInput.count,reverseStats.unmappedKeys,atomic_load(&wheelReceived),atomic_load(&wheelPosted),atomic_load(&wheelDirectCount),legacyWheel?@"按行":@"像素",lastFault?:@"无"];
+    reverseStats.warpFailures,reverseStats.overflows,pendingInput.count,reverseStats.unmappedKeys,atomic_load(&wheelReceived),atomic_load(&wheelPosted),atomic_load(&wheelDirectCount),atomic_load(&reverseStats.wheelLoopback),legacyWheel?@"按行":@"像素",lastFault?:@"无"];
  }
  NSAlert *alert=[NSAlert new];alert.messageText=@"键鼠诊断 · 本次运行";
  alert.informativeText=details;[alert addButtonWithTitle:@"完成"];

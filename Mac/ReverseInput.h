@@ -39,6 +39,7 @@ typedef struct {
     unsigned long entries, exits, moves, buttons, wheels, keys, unmappedKeys;
     unsigned long sideFrames, enterFrames, exitFrames, keepalives, badFrames;
     unsigned long tapDisabled, tapCreateFailures, warpFailures, ackTimeouts, overflows;
+    atomic_uint wheelLoopback;                 // tagged scroll wheel events seen again by our tap
 } LBReverseStats;
 static LBReverseStats reverseStats;
 
@@ -48,7 +49,7 @@ static dispatch_source_t reverseKeepaliveTimer;
 static atomic_int reverseWindowsSide = -1;   // Windows' `s`: 0=Mac right,1=left,2=above,3=below
 static atomic_bool reverseActive = false;
 static atomic_bool reverseCtrlToWin = false; // Control key sends VK_LWIN instead of Ctrl
-static CGPoint reverseSavedPos, reverseCenter;
+static CGPoint reverseSavedPos;
 static atomic_bool reverseAckSupported;
 static double reverseAckDeadline,reverseEdgeAfter;
 static void reverseExitLocked(BOOL sendZ);
@@ -56,7 +57,6 @@ static void reverseExitLocked(BOOL sendZ);
 #define LB_SYNTHETIC_TAG 0x4c423531
 #endif
 static double reverseAccumX, reverseAccumY;
-static BOOL reverseSkipWarpMove;            // first move after the centre warp carries its displacement
 static double reverseWheelAccumV, reverseWheelAccumH;
 static BOOL reverseButtonsDown[3];
 static BOOL reverseKeysDown[256];
@@ -171,30 +171,105 @@ static int reverseTakeWheelLines(double *acc) {
     return v;
 }
 
+// ---------------------------------------------------------------------------
+// Local cursor freeze while Mac controls Windows (Oink cursor.rs approach).
+//
+// The event tap hides the pointer from apps by swallowing events; it cannot
+// stop the pointer itself from moving.  The old centre warp also fed the whole
+// edge->centre displacement into the next event's delta and, executed inside
+// the tap callback, made a synchronous WindowServer IPC from a callback the
+// server is waiting on.  Instead:
+//   * allow hiding the cursor from a background app (private SetsCursorInBackground),
+//   * CGDisplayHideCursor + flush one display update so a quiet desktop commits it,
+//   * CGAssociateMouseAndMouseCursorPosition(false) detaches the hardware so
+//     the pointer stays where it entered (no warp at all during the session),
+//   * on exit re-associate, show and flush.  No warp is needed because the
+//     pointer never left the shared edge.
+// All WindowServer calls run on the main queue AFTER the tap callback returns.
+// ---------------------------------------------------------------------------
+static atomic_bool reverseCursorFrozen; // hide+associate applied on the main queue
+
 #ifdef REVERSEINPUT_TEST
-static BOOL reverseTestWarpCursor(CGPoint p);   // provided by the test harness
+static BOOL reverseTestCursorFreeze(BOOL frozen); // provided by the test harness
 #endif
-// Enter: park the pointer at the centre and detach it from the hardware.
-// Suppressing mouseMoved events in the tap stops apps from receiving the
-// motion but does not stop the pointer itself from moving; dissociating the
-// cursor keeps the Mac pointer frozen while the reverse session owns the mouse.
-static BOOL reverseFreezeCursor(CGPoint p) {
+
+#ifndef REVERSEINPUT_TEST
+#include <dlfcn.h>
+static void reverseAllowBackgroundCursorHiding(void) {
+    static dispatch_once_t once;
+    static BOOL ok;
+    dispatch_once(&once, ^{
+        typedef int (*ConnFn)(void);
+        typedef int (*SetPropFn)(int, int, CFStringRef, CFTypeRef);
+        ConnFn conn = (ConnFn)dlsym(RTLD_DEFAULT, "_CGSDefaultConnection");
+        SetPropFn set = (SetPropFn)dlsym(RTLD_DEFAULT, "CGSSetConnectionProperty");
+        if (conn && set) {
+            int cid = conn();
+            ok = set(cid, cid, CFSTR("SetsCursorInBackground"), kCFBooleanTrue) == 0;
+        }
+    });
+    (void)ok;
+}
+// A background cursor hide can record the hidden flag without producing the
+// display damage that makes WindowServer present it; submit one empty update
+// region at the pointer so a quiet desktop actually commits the hidden state.
+static void reverseCursorFlushDisplay(void) {
+    typedef int (*ConnFn)(void);
+    typedef int (*NewRegionFn)(const CGRect *, CFTypeRef *);
+    typedef void *(*TransCreateFn)(int);
+    typedef void (*TransUpdateFn)(void *, CFTypeRef);
+    typedef void (*TransCommitFn)(void *, uint32_t);
+    static dispatch_once_t once;
+    static ConnFn conn; static NewRegionFn newRegion; static TransCreateFn create;
+    static TransUpdateFn update; static TransCommitFn commit; static BOOL ok;
+    dispatch_once(&once, ^{
+        conn = (ConnFn)dlsym(RTLD_DEFAULT, "SLSMainConnectionID");
+        newRegion = (NewRegionFn)dlsym(RTLD_DEFAULT, "CGSNewRegionWithRect");
+        create = (TransCreateFn)dlsym(RTLD_DEFAULT, "SLSTransactionCreate");
+        update = (TransUpdateFn)dlsym(RTLD_DEFAULT, "SLSTransactionUpdateRegion");
+        commit = (TransCommitFn)dlsym(RTLD_DEFAULT, "SLSTransactionCommit");
+        ok = conn && newRegion && create && update && commit;
+    });
+    if (!ok) return;
+    CGEventRef ev = CGEventCreate(NULL);
+    CGPoint loc = ev ? CGEventGetLocation(ev) : CGPointZero;
+    if (ev) CFRelease(ev);
+    CGRect rect = CGRectMake(floor(loc.x), floor(loc.y), 1.0, 1.0);
+    CFTypeRef region = NULL;
+    if (newRegion(&rect, &region) != 0 || !region) return;
+    void *tx = create(conn());
+    if (tx) { update(tx, region); commit(tx, 1); }
+    CFRelease(region);
+}
+static void reverseApplyCursorFreeze(BOOL frozen) {
+    if (frozen) {
+        if (atomic_exchange(&reverseCursorFrozen, true)) return;
+        reverseAllowBackgroundCursorHiding();
+        CGDisplayHideCursor(CGMainDisplayID());
+        CGAssociateMouseAndMouseCursorPosition(false);
+        reverseCursorFlushDisplay();
+    } else {
+        if (!atomic_exchange(&reverseCursorFrozen, false)) return;
+        CGAssociateMouseAndMouseCursorPosition(true);
+        CGDisplayShowCursor(CGMainDisplayID());
+        CGAssociateMouseAndMouseCursorPosition(true); // flush the shown state at the same point
+        CGSetLocalEventsSuppressionInterval(0.0001);
+    }
+}
+#endif
+
+// Queue the WindowServer work after the current tap callback returns.
+static void reverseCursorSetFrozen(BOOL frozen) {
 #ifdef REVERSEINPUT_TEST
-    return reverseTestWarpCursor(p);
+    reverseTestCursorFreeze(frozen);
 #else
-    CGAssociateMouseAndMouseCursorPosition(false);
-    CGError err = CGWarpMouseCursorPosition(p);
-    return err == kCGErrorSuccess;
+    dispatch_async(dispatch_get_main_queue(), ^{ reverseApplyCursorFreeze(frozen); });
 #endif
 }
-// Exit: restore the pre-entry pointer position, then re-attach it to the mouse.
-static BOOL reverseThawCursor(CGPoint p) {
-#ifdef REVERSEINPUT_TEST
-    return reverseTestWarpCursor(p);
-#else
-    CGError err = CGWarpMouseCursorPosition(p);
-    CGAssociateMouseAndMouseCursorPosition(true);
-    return err == kCGErrorSuccess;
+// Main thread only (applicationWillTerminate): restore immediately, never queue.
+static void reverseCursorRestoreNow(void) {
+#ifndef REVERSEINPUT_TEST
+    reverseApplyCursorFreeze(NO);
 #endif
 }
 
@@ -300,8 +375,6 @@ static void reverseEnterLocked(int windowsSide, CGPoint cursor) {
     if (windowsSide < 0 || windowsSide > 3) windowsSide = -1;
 
     reverseSavedPos = saved;
-    reverseCenter = CGPointMake(minX + floor(r.size.width / 2.0),
-                                minY + floor(r.size.height / 2.0));
     reverseAccumX = reverseAccumY = 0;
     reverseWheelAccumV = reverseWheelAccumH = 0;
     for (int i = 0; i < 3; i++) reverseButtonsDown[i] = NO;
@@ -320,13 +393,11 @@ static void reverseEnterLocked(int windowsSide, CGPoint cursor) {
     atomic_store(&reverseActive, true);
     reverseStats.entries++;
     // `i` first: Windows places its cursor at its adjacent edge and starts
-    // injecting; then we warp the local cursor to the main-screen centre.
+    // injecting.  Our own pointer stays where it entered, hidden and detached
+    // from the hardware (see reverseCursorSetFrozen); no warp is issued.
     reverseAckDeadline=reverseAckSupported?NSProcessInfo.processInfo.systemUptime+1.5:0;
-    reverseSkipWarpMove=YES;
     reverseSendLocked('i', height, ratio);
-    if (!reverseFreezeCursor(reverseCenter)) {
-        reverseStats.warpFailures++;reverseExitLocked(YES);return;
-    }
+    reverseCursorSetFrozen(YES);
     fprintf(stderr, "LB_REVERSE_ENTER side=%d height=%d ratio=%d\n", windowsSide, height, ratio);
     fflush(stderr);
     note(reverseAckDeadline?@"正在请求控制 Windows":@"Mac 正在控制 Windows · 按 F9 退出");
@@ -340,17 +411,24 @@ static void reverseExitLocked(BOOL sendZ) {
 #ifndef REVERSEINPUT_TEST
     // Never replay a pending click after the user or peer has taken back control.
     pendingInput.count=0;
+    // Tell Windows about keys still held (e.g. Control mapped to VK_LWIN) before
+    // z, so no key can remain logically down there if z is lost or reordered.
+    for (int vk = 1; vk < 256; vk++) {
+        if (reverseKeysDown[vk]) {
+            reverseKeysDown[vk] = NO;
+            reverseEnqueue('j', vk, 0);
+        }
+    }
 #endif
     reverseF9Down = NO;
     reverseCtrlWinDown = NO;
     for (int i = 0; i < 3; i++) reverseButtonsDown[i] = NO;
     memset(reverseKeysDown, 0, sizeof(reverseKeysDown));
     reverseAccumX = reverseAccumY = 0;
-    reverseSkipWarpMove = NO;
     reverseWheelAccumV = reverseWheelAccumH = 0;
     reverseModsSent = 0;
     reverseStats.exits++;
-    if (!reverseThawCursor(reverseSavedPos)) reverseStats.warpFailures++;
+    reverseCursorSetFrozen(NO);
     BOOL canSend = sendZ && atomic_load(&connected) && atomic_load(&ready) && !atomic_load(&failed);
     if (canSend) {
         reverseEnqueue('z',0,0);
@@ -441,6 +519,7 @@ static void reverseInputFail(void) {
 // existing Q frame, then tear the tap down.
 static void reverseInputShutdown(void) {
     reverseInputExit(YES);
+    reverseCursorRestoreNow(); // main thread; never leave the cursor hidden
     reverseInputStopTap();
 }
 
@@ -458,7 +537,10 @@ static CGEventRef reverseInputCallback(CGEventTapProxy proxy, CGEventType type,
         if (reverseTap) CGEventTapEnable(reverseTap, true);
         return event;
     }
-    if(event&&CGEventGetIntegerValueField(event,kCGEventSourceUserData)==LB_SYNTHETIC_TAG)return event;
+    if(event&&CGEventGetIntegerValueField(event,kCGEventSourceUserData)==LB_SYNTHETIC_TAG){
+        if(type==kCGEventScrollWheel)atomic_fetch_add(&reverseStats.wheelLoopback,1);
+        return event;
+    }
     if(atomic_load(&control)&&type==kCGEventKeyUp&&reverseF9Down&&
        CGEventGetIntegerValueField(event,kCGKeyboardEventKeycode)==LB_REVERSE_F9_KEYCODE){
         reverseF9Down=NO;return NULL;
@@ -530,15 +612,8 @@ static CGEventRef reverseInputCallback(CGEventTapProxy proxy, CGEventType type,
             case kCGEventLeftMouseDragged:
             case kCGEventRightMouseDragged:
             case kCGEventOtherMouseDragged: {
-                // macOS derives a moved event's delta from the cursor location
-                // change since the previous event, so the first move after
-                // CGWarpMouseCursorPosition folds the whole edge->centre jump
-                // (hundreds of pixels) into dx/dy. Forwarding that as `n` made
-                // Windows jump straight back to the shared edge and drop reverse
-                // control within milliseconds of entering. Drop that sample; the
-                // next real move carries clean deltas.
-                if (reverseSkipWarpMove) { reverseSkipWarpMove = NO; return NULL; }
-                // HID deltas remain available when the local cursor is clamped or the tap swallows the move.
+                // HID deltas remain available while the pointer is detached
+                // (CGAssociate(false)) and the tap swallows the move.
                 reverseAccumX += CGEventGetDoubleValueField(event,kCGMouseEventDeltaX);
                 reverseAccumY += CGEventGetDoubleValueField(event,kCGMouseEventDeltaY);
                 if (reverseAccumX > 1000000.0) reverseAccumX = 1000000.0;
@@ -656,9 +731,14 @@ static CGEventRef reverseInputCallback(CGEventTapProxy proxy, CGEventType type,
                 // keyboard; Command still provides Ctrl for copy/paste.
                 if (atomic_load(&reverseCtrlToWin) && (kc == 59 || kc == 62)) {
                     BOOL down = (f & kCGEventFlagMaskControl) != 0;
-                    if (down != reverseCtrlWinDown) {
-                        reverseCtrlWinDown = down;
-                        reverseSendKeyLocked(0x5B, down, bits);
+                    if (down) {
+                        int vk = kc == 62 ? 0x5C : 0x5B; // right Control -> VK_RWIN
+                        if (!reverseKeysDown[vk]) reverseSendKeyLocked(vk, YES, bits);
+                    } else {
+                        // Control flag cleared: release every tracked Win key,
+                        // so neither Ctrl side can stay logically held.
+                        if (reverseKeysDown[0x5B]) reverseSendKeyLocked(0x5B, NO, bits);
+                        if (reverseKeysDown[0x5C]) reverseSendKeyLocked(0x5C, NO, bits);
                     }
                 }
                 // Modifier-only change: x=0, Windows derives Ctrl/Alt/Shift from bits.

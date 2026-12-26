@@ -7,20 +7,20 @@
 <style>
 :root{
   --ui-scale:1.3;
-  --bg:#090b10; --bg-2:#0c0f16; --panel:#11151d; --panel-2:#161b25; --panel-3:#1d2431;
+  --bg:#0c0d11; --bg-2:#0f1116; --panel:#15171d; --panel-2:#1a1d25; --panel-3:#222633;
   --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.045);
-  --ink:#eef2f9; --ink-2:#b9c3d4; --muted:#838da0; --faint:#5e687b;
-  --accent:#6d8dff; --accent-2:#8ea7ff; --accent-soft:rgba(109,141,255,.13); --accent-line:rgba(109,141,255,.38);
+  --ink:#eff1f6; --ink-2:#b8bfcd; --muted:#838b9c; --faint:#5d6577;
+  --accent:#7c96f8; --accent-2:#9bb0ff; --accent-soft:rgba(124,150,248,.14); --accent-line:rgba(124,150,248,.36);
   --on-accent:#ffffff;
-  --violet:#b49cff; --violet-soft:rgba(180,156,255,.13); --violet-line:rgba(180,156,255,.4);
-  --ok:#3edc9a; --ok-soft:rgba(62,220,154,.12); --ok-line:rgba(62,220,154,.32);
-  --warn:#f4b64f; --warn-soft:rgba(244,182,79,.12); --warn-line:rgba(244,182,79,.36);
-  --danger:#ff7373; --danger-soft:rgba(255,115,115,.12); --danger-line:rgba(255,115,115,.34);
-  --r:14px; --r-sm:10px;
+  --violet:#b9a6ff; --violet-soft:rgba(185,166,255,.13); --violet-line:rgba(185,166,255,.36);
+  --ok:#40d39a; --ok-soft:rgba(64,211,154,.12); --ok-line:rgba(64,211,154,.3);
+  --warn:#f2b65a; --warn-soft:rgba(242,182,90,.12); --warn-line:rgba(242,182,90,.34);
+  --danger:#ff7b7b; --danger-soft:rgba(255,123,123,.12); --danger-line:rgba(255,123,123,.32);
+  --r:16px; --r-sm:11px;
   --font:"Segoe UI Variable Text","Segoe UI","Inter","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
   --mono:"Cascadia Mono","JetBrains Mono","SF Mono",Consolas,"Courier New",monospace;
-  --shadow:0 1px 0 rgba(255,255,255,.035) inset, 0 18px 40px -28px rgba(0,0,0,.95);
-  --shadow-node:0 2px 6px rgba(0,0,0,.4), 0 14px 24px -16px rgba(0,0,0,.85);
+  --shadow:0 1px 0 rgba(255,255,255,.028) inset, 0 14px 34px -26px rgba(0,0,0,.9);
+  --shadow-node:0 2px 6px rgba(0,0,0,.35), 0 12px 22px -16px rgba(0,0,0,.75);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -339,6 +339,40 @@ details.adv[open] .chev{transform:rotate(180deg)}
 .dropmask-in{width:78%;padding:26px 16px;border:1.5px dashed var(--accent);border-radius:16px;background:var(--accent-soft);text-align:center;color:var(--accent-2);font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:8px}
 .dropmask-in svg{width:26px;height:26px}
 .dropmask-in span{font-size:10.5px;font-weight:500;color:var(--ink-2)}
+
+/* ===== 1.6.0 Oink 风格视觉层：中性表面、柔和描边、克制的强调色 ===== */
+.zoomwrap{background:radial-gradient(760px 240px at 50% -130px, rgba(124,150,248,.09), transparent 70%), var(--bg)}
+.top{background:none;border-bottom:1px solid var(--line-2)}
+.mark{border-radius:11px;background:linear-gradient(160deg,#8fa7ff,#637cee);box-shadow:0 8px 18px -12px rgba(99,124,238,.7)}
+.bn{font-weight:650;letter-spacing:.1px}
+.bn .ver{font-family:var(--mono);font-weight:500;color:var(--muted);font-size:9.5px;letter-spacing:0;margin-left:6px;vertical-align:0}
+.pill{background:var(--panel-2);border-color:var(--line);font-weight:600}
+.pill.ok{background:var(--ok-soft);border-color:var(--ok-line);color:var(--ok)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 13px}
+.cap{font-weight:650;font-size:11px;letter-spacing:.2px;text-transform:none;color:var(--muted)}
+.tabs{border-radius:14px;background:var(--panel);border-color:var(--line-2)}
+.tabs button{height:32px;border-radius:10px}
+.tabs button.on{background:var(--panel-3);box-shadow:0 1px 0 rgba(255,255,255,.05) inset}
+.stage{background:radial-gradient(circle,var(--line-2) 1px,transparent 1.4px) 0 0/22px 22px,var(--panel-2);border-radius:13px}
+.node{border-radius:13px}
+.flowline{height:28px;border-radius:11px}
+.bigbtn{height:40px;border-radius:12px;background:linear-gradient(180deg,#8ba3ff,#6880f2);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 8px 20px -14px rgba(104,128,242,.8);font-weight:650}
+.bigbtn.give{background:rgba(242,182,90,.12);border:1px solid var(--warn-line);box-shadow:none}
+.ghostbtn{height:30px;border-radius:10px}
+.switch{background:#2a3140}
+.switch.on{background:var(--accent);border-color:var(--accent)}
+.linkbtn{color:var(--accent-2)}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14)}
+
+/* 1.6.0 status icon row (Oink device-card style) */
+.statrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:8px 0 6px;padding:6px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2)}
+.stico{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px 4px;border-radius:9px;color:var(--muted);font-size:9.5px;line-height:1.2;transition:background .15s,color .15s}
+.stico svg{width:17px;height:17px;flex:none}
+.stico span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stico:hover{background:var(--panel-3);color:var(--ink)}
+.stico[data-tone="good"]{color:var(--ok);background:var(--ok-soft)}
+.stico[data-tone="off"]{color:var(--muted)}
+.stico:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 </style>
 </head>
 <body>
@@ -348,7 +382,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.5.12</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.6.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -456,6 +490,14 @@ details.adv[open] .chev{transform:rotate(180deg)}
           <div class="cardhead">
             <span class="cap">共享与控制</span>
             <span class="subnote" id="authNote">仅连接可信设备</span>
+          </div>
+          <div class="statrow" id="statRow" role="group" aria-label="共享与控制状态">
+            <button type="button" class="stico" data-target="sync" data-tone="off" aria-pressed="false" title="剪贴板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10M7 14h6"/></svg><span>剪贴板</span></button>
+            <button type="button" class="stico" data-target="fileSync" data-tone="off" aria-pressed="false" title="文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/></svg><span>文件</span></button>
+            <button type="button" class="stico" data-target="edge" data-tone="off" aria-pressed="false" title="跨屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg><span>跨屏</span></button>
+            <button type="button" class="stico" data-target="allowRemote" data-tone="off" aria-pressed="false" title="对端控"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h7M14 12h7"/><path d="M10 8l4 4-4 4"/></svg><span>对端控</span></button>
+            <button type="button" class="stico" data-target="allowFiles" data-tone="off" aria-pressed="false" title="共享"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>共享</span></button>
+            <button type="button" class="stico" data-target="invertWheel" data-tone="off" aria-pressed="false" title="滚轮"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3M9.5 11.5h5"/></svg><span>滚轮</span></button>
           </div>
           <div class="rows">
             <div class="crow">
@@ -570,7 +612,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
         <div class="card diag-tools">
           <div class="cardhead"><span class="cap">诊断工具</span></div>
           <div class="toolgrid">
-            <button class="btn" id="copyDiagBtn">复制摘要</button>
+            <button class="btn" id="copyDiagBtn">复制诊断摘要</button>
             <button class="btn" id="openLogBtn">日志目录</button>
             <button class="btn" id="openInboxBtn">打开收件箱</button>
           </div>
@@ -1177,6 +1219,26 @@ details.adv[open] .chev{transform:rotate(180deg)}
   });
   if(window.ResizeObserver){new ResizeObserver(function(){refreshGeo();if(!drag)setRel(rel.x,rel.y,false);}).observe(stage);}
   send('ui',{w:window.innerWidth,h:window.innerHeight,dpr:window.devicePixelRatio||1});
+})();
+</script>
+
+<script>
+(function(){
+  var row=document.getElementById('statRow'); if(!row) return;
+  var map=[['sync','剪贴板'],['fileSync','文件'],['edge','跨屏'],['allowRemote','对端控'],['allowFiles','共享'],['invertWheel','滚轮']];
+  function sw(set){return document.querySelector('.switch[data-set="'+set+'"]');}
+  function sync(){
+    map.forEach(function(m){
+      var b=row.querySelector('[data-target="'+m[0]+'"]'),s=sw(m[0]); if(!b||!s)return;
+      var on=s.classList.contains('on')||s.getAttribute('aria-checked')==='true';
+      b.setAttribute('data-tone',on?'good':'off'); b.setAttribute('aria-pressed',on?'true':'false');
+      b.title=m[1]+'：'+(on?'已开启 · 单击关闭':'已关闭 · 单击开启');
+    });
+  }
+  row.addEventListener('click',function(e){var b=e.target.closest('[data-target]');if(!b)return;var s=sw(b.getAttribute('data-target'));if(s){s.click();setTimeout(sync,80);}});
+  var mo=new MutationObserver(sync);
+  document.querySelectorAll('.switch').forEach(function(s){mo.observe(s,{attributes:true,attributeFilter:['class','aria-checked']});});
+  setInterval(sync,600); sync();
 })();
 </script>
 </body>

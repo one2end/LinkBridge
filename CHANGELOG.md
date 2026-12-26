@@ -2,6 +2,47 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.6.0] - 2026-12-27（UI 第一轮、交互统一与稳定签名）
+
+### 新增 / 改进
+
+- **Windows 面板 Oink 风格第一轮**：中性深灰表面/柔和描边与阴影/统一圆角/克制强调色；`共享与控制` 顶部新增 6 个状态图标（剪贴板/文件/跨屏/对端控/共享/滚轮），tone `good/off`，点击驱动原开关并监听同步；诊断页「复制摘要」更名「复制诊断摘要」。
+- **Mac 菜单重排**：「更多」按 `允许对端控制本机 → 辅助功能/输入监控权限/重新检测 → Control 键作为 Windows 键（Win）→ Windows 鼠标滚轮 ▸ → 键鼠诊断… → 在 Finder 中显示应用 → 隐藏到菜单栏` 分组。
+- **交互文案统一**：控制态句式 `正在请求控制 X · 等待确认` / `正在控制 X · F9 返回 <本机>` / `键鼠已返回 <本机>`，Mac 与 Windows 一致。
+- **按键映射**：左 Control→`VK_LWIN`、右 Control→`VK_RWIN`；任一/两侧 Control 抬起都释放已跟踪 Win 键；退出反控先逐键发 `j` 释放帧再 `z`；Windows 清理兜底释放 `VK_LWIN/VK_RWIN`；Mac 拒绝控制请求时输出 `LB_CONTROL_REJECT` 诊断。
+- **Mac 稳定签名**：`build.sh` 使用本机钥匙串证书 `LinkBridge Local Code Signing`（无证书回退 ad-hoc），重编/覆盖安装不再丢辅助功能/输入监控授权。
+- **文档**：`docs/Oink-UI参考.md`、`docs/功能与菜单梳理.md`、`docs/2.0路线图.md`、`docs/竞品与需求增强.md`。
+
+### 测试
+- Windows `Build.cmd`：53 个 OK，`REVERSE INPUT TESTS PASSED`。
+- macOS `build.sh test`：`PASS reverse input: 719 checks, 0 failures`。
+
+## [1.5.14] - 2026-12-27（键盘粘键防护、反控诊断与 Mac 稳定签名）
+
+### 修复
+
+- **切换几次控制后 Windows 键像被按住（按 D 变成 Win+D）**：反控中 Mac 的 Control 映射为 `VK_LWIN`；此前退出反控只依赖 `z` 帧清理 Windows 端状态，一旦 `z` 落后/丢失或状态错位，`VK_LWIN` 可能保持按下。现在 Mac `reverseExitLocked` 在发送 `z` 之前先把 `reverseKeysDown` 中仍按下的每个键发一条 `j` 释放帧（含 `0x5B`）；Windows `ReverseReleaseLocked` 在释放已跟踪键和修饰键之后，额外兜底释放 `VK_LWIN/VK_RWIN`。
+- **诊断**：Mac 拒绝 Windows 的控制请求时向 stderr 输出 `LB_CONTROL_REJECT peer2=… ready=… auth=… allow=… control=… reverse=…`，用于定位「刚连上鼠标过不去，反向控制一次后才好」。
+
+### 测试
+
+- Windows `Build.cmd` 全部通过（`REVERSE INPUT TESTS PASSED`，40 + 13 项）；macOS 离线 harness 通过（见验收记录 AC）。
+- **Mac 反复授权修复**：ad-hoc 签名每次重编 cdhash 变，辅助功能/输入监控授权失效。`Mac/build.sh` 现在在存在 `~/Library/Keychains/lbcodesign.keychain-db`（自签名代码签名证书「LinkBridge Local Code Signing」，口令文件 `lbcodesign.pass`）时用它签名，designated requirement 固定为 `identifier "local.linkbridge.desktop" and certificate root = H"6b38…"`，重编不变 → TCC 授权得以保留；没有证书的环境（CI/新机器）回退 ad-hoc。
+- 版本 1.5.14；两端都更新。UI 重做自 1.6.0 开始，路线见 `docs/2.0路线图.md`。
+
+## [1.5.13] - 2026-12-27（Mac 控 Win 指针按 Oink 方案隐藏冻结；Win 控 Mac 滚轮改用 HID 事件源注入）
+
+### 修复
+
+- **Mac 控制 Windows 时本机指针仍在动**：1.5.12 的 `CGAssociateMouseAndMouseCursorPosition(false)` + warp 到中心实测无效——后台应用（非前台）调用不生效，且 warp 位移会被折进下一个移动事件的 delta（1.5.11 已为此丢样本）。现按 Oink `cursor.rs`：反控期间**完全不 warp**，指针停在进入时的共享边缘；进入时在主队列异步执行 `SetsCursorInBackground`（私有 `CGSSetConnectionProperty`，允许后台隐藏光标）→ `CGDisplayHideCursor` → `CGAssociateMouseAndMouseCursorPosition(false)` → 提交一次空 SLS 事务刷新（安静桌面才会把隐藏状态画出来）；退出时 `CGAssociate(true)` → `CGDisplayShowCursor` → 再 associate 刷新 → `CGSetLocalEventsSuppressionInterval(0.0001)`；应用退出（`applicationWillTerminate`）时同步复原。所有 WindowServer 调用都通过 `dispatch_async(main)` 在事件 tap 回调返回之后执行。
+- **Windows 控制 Mac 时滚轮无效**：Mac 端注入由 `CGEventCreateScrollWheelEvent(NULL, 单轴)` 改为 Oink `inject.rs` 同款：共享 `CGEventSourceCreate(kCGEventSourceStateHIDSystemState)` 事件源（userData 打 `LB_SYNTHETIC_TAG`、本地事件抑制间隔 0）+ `CGEventCreateScrollWheelEvent2(src, unit, 2, amount, 0, 0)` 双轴 + 显式写 `location`、`flags=0`、userData；像素模式仍设 `IsContinuous=1` 与 `PointDeltaAxis1`。
+- **诊断**：新增 `LB_WHEEL post=N delta=… amount=… legacy=… direct=… src=…`（每次运行前 4 次滚轮）与「回环」计数（本机反向事件 tap 再次看到带标记滚轮事件的次数，写入 Mac「键鼠诊断」面板），用于判断事件是否真正进入系统管线。
+
+### 测试
+
+- macOS 离线 harness：`PASS reverse input: 712 checks, 0 failures`（更新为「进入只冻结不 warp；移动样本直接转发 delta；退出解冻」断言，含 F9 退出/抢占/断线路径的冻结→解冻校验）；`shortcuts` 测试通过。
+- 版本 1.5.13；**两端都更新**。真机复验清单见验收记录 AB。
+
 ## [1.5.12] - 2026-12-27（反控指针冻结、滚轮投递与反控高频输入中断修复；Mac 端支持 Win 键）
 
 ### 修复

@@ -163,8 +163,17 @@ static void setupBrowser(NSView *v){
  action(v,@"立即重试",@selector(reconnect:),450,750,110);
  NSPopUpButton *more=[[NSPopUpButton alloc]initWithFrame:NSMakeRect(570,750,80,32) pullsDown:YES];
  [more addItemWithTitle:@"更多"];
- NSMenuItem *wheel=[more.menu addItemWithTitle:@"Windows 鼠标滚轮" action:nil keyEquivalent:@""];
- wheelMenu=[[NSMenu alloc]initWithTitle:@"Windows 鼠标滚轮"];wheel.submenu=wheelMenu;
+ // Grouped like the Windows panel's settings sections: 连接与授权 → 键鼠 → 诊断 → 界面
+ NSMenuItem *wheel=[more.menu addItemWithTitle:@"允许对端控制本机" action:@selector(toggleControlAllowed:) keyEquivalent:@""];
+ allowControl=controlAllowed();wheel.target=v;wheel.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
+ [more.menu addItemWithTitle:@"打开辅助功能权限…" action:@selector(permission:) keyEquivalent:@""].target=v;
+ [more.menu addItemWithTitle:@"打开输入监控权限…" action:@selector(permissionInput:) keyEquivalent:@""].target=v;
+ [more.menu addItemWithTitle:@"重新检测权限" action:@selector(checkAccess:) keyEquivalent:@""].target=v;
+ [more.menu addItem:NSMenuItem.separatorItem];
+ NSMenuItem *ctrlWinItem=[more.menu addItemWithTitle:@"Control 键作为 Windows 键（Win）" action:@selector(toggleCtrlAsWin:) keyEquivalent:@""];
+ ctrlWinItem.target=v;ctrlWinItem.state=atomic_load(&reverseCtrlToWin)?NSControlStateValueOn:NSControlStateValueOff;
+ NSMenuItem *wheelItem=[more.menu addItemWithTitle:@"Windows 鼠标滚轮" action:nil keyEquivalent:@""];
+ wheelMenu=[[NSMenu alloc]initWithTitle:@"Windows 鼠标滚轮"];wheelItem.submenu=wheelMenu;
  for(NSString *title in @[@"自动（识别 Mos）",@"原始方向",@"反转方向"]){
   NSMenuItem *item=[wheelMenu addItemWithTitle:title action:@selector(chooseWheelMode:) keyEquivalent:@""];
   item.target=v;item.tag=wheelMenu.numberOfItems-1;
@@ -177,16 +186,8 @@ static void setupBrowser(NSView *v){
  [wheelMenu addItemWithTitle:@"测试本机滚轮直送" action:@selector(testWheelDelivery:) keyEquivalent:@""].target=v;
  updateWheelPolicy();
  [more.menu addItem:NSMenuItem.separatorItem];
- [more.menu addItemWithTitle:@"打开辅助功能" action:@selector(permission:) keyEquivalent:@""].target=v;
+ [more.menu addItemWithTitle:@"键鼠诊断…" action:@selector(inputDiagnostics:) keyEquivalent:@""].target=v;
  [more.menu addItemWithTitle:@"在 Finder 中显示应用" action:@selector(reveal:) keyEquivalent:@""].target=v;
- [more.menu addItemWithTitle:@"键鼠诊断" action:@selector(inputDiagnostics:) keyEquivalent:@""].target=v;
- [more.menu addItemWithTitle:@"重新检测权限" action:@selector(checkAccess:) keyEquivalent:@""].target=v;
- allowControl=controlAllowed();
- NSMenuItem *allowItem=[more.menu addItemWithTitle:@"允许对端控制本机" action:@selector(toggleControlAllowed:) keyEquivalent:@""];
- allowItem.target=v;allowItem.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
- NSMenuItem *ctrlWinItem=[more.menu addItemWithTitle:@"Control 键作为 Windows 键（Win）" action:@selector(toggleCtrlAsWin:) keyEquivalent:@""];
- ctrlWinItem.target=v;ctrlWinItem.state=atomic_load(&reverseCtrlToWin)?NSControlStateValueOn:NSControlStateValueOff;
- [more.menu addItemWithTitle:@"打开输入监控权限" action:@selector(permissionInput:) keyEquivalent:@""].target=v;
  [more.menu addItem:NSMenuItem.separatorItem];
  [more.menu addItemWithTitle:@"隐藏到菜单栏" action:@selector(background:) keyEquivalent:@""].target=v;
  [v addSubview:more];
