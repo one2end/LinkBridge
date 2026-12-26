@@ -354,6 +354,14 @@ partial class Bridge {
   RevCheck(log.Mouse.Count==2&&log.Mouse[0].Flags==RevLeftDown&&log.Mouse[1].Flags==RevLeftUp,
    "forward B 513/514 injects left button down/up");
   log.Clear();
+  app.Receive(Frame('B',516,0),1024);app.Receive(Frame('B',517,0),1024);
+  RevCheck(log.Mouse.Count==2&&log.Mouse[0].Flags==RevRightDown&&log.Mouse[1].Flags==RevRightUp,
+   "forward B 516/517 injects right button down/up");
+  log.Clear();
+  app.Receive(Frame('B',519,0),1024);app.Receive(Frame('B',520,0),1024);
+  RevCheck(log.Mouse.Count==2&&log.Mouse[0].Flags==RevMiddleDown&&log.Mouse[1].Flags==RevMiddleUp,
+   "forward B 519/520 injects middle button down/up");
+  log.Clear();
   app.Receive(Frame('W',120,0),1024);
   RevCheck(log.Mouse.Count==1&&log.Mouse[0].Flags==RevWheel&&log.Mouse[0].Data==120,
    "forward W 120 injects one wheel notch without double inversion");
@@ -363,13 +371,27 @@ partial class Bridge {
    (log.Key[1].Flags&RevKeyUp)!=0,"forward K maps to local key down/up");
   app.Receive(Frame('K',0x41,0),1024);
   RevCheck(log.Key.Count==2,"duplicate key-up is ignored");
-  app.otiCable=true;app.cableLink="OTi 2213";
-  app.Receive(Frame('M',300,0),1024);
-  RevCheck(app.reverseControl,"OTi Windows outward motion must not auto-exit reverse control");
-  app.otiCable=false;app.cableLink="";
   log.Clear();app.ReverseAbort(false,false);
   RevCheck(!app.reverseControl&&app.reverseKeys.Count==0,"forward-injected state cleans up on exit");
   Console.WriteLine("OK Windows-to-Windows forward M/B/W/K injects through reverse input path");
+  // OTi Windows lands 30px inside the shared edge. Small outward motion before
+  // arming must not exit; moving deep into the target screen arms edge-exit,
+  // after which returning to the shared edge exits naturally.
+  RevReset(app,log);app.side=0;app.otiCable=true;app.cableLink="OTi 2213";
+  RevEnter(app,720,500000);
+  RevCheck(app.reverseControl&&app.reversePosX==1889&&app.reversePosY==540&&app.reverseScale==1.0,
+   "OTi Windows reverse entry lands 30px inside the shared edge at 1:1 pixel scale");
+  log.Clear();app.Receive(Frame('S',50,0),1024);app.Receive(Frame('M',20,0),1024);
+  RevCheck(app.reverseControl&&app.reversePosX==1899,
+   "OTi Windows S gain 50 halves motion and tiny outward move before arming does not exit");
+  app.Receive(Frame('S',100,0),1024);
+  app.Receive(Frame('M',-400,0),1024);
+  RevCheck(app.reverseControl&&app.reverseExitArmed,"OTi Windows deep inward motion arms edge exit");
+  log.Clear();app.Receive(Frame('M',100,0),1024);
+  RevCheck(app.reverseControl,"armed OTi Windows target stays inside until shared edge");
+  app.Receive(Frame('M',400,0),1024);
+  RevCheck(!app.reverseControl,"armed OTi Windows target exits after reaching shared edge");
+  app.otiCable=false;app.cableLink="";app.ReverseAbort(false,false);
  }
 
  static void RevTestSideSending(Bridge app,RevLog log){

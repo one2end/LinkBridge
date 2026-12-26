@@ -2,6 +2,21 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.9] - 2026-12-26（OTi 目标端 armed 边缘返回）
+
+### 修复
+
+- 1.5.8 已消除控制自行频繁退出，但为了稳定关闭了 OTi 目标端越边退出，用户只能按 F9 返回；随后尝试“目标端固定 30px 越边”和“源端虚拟光标+130px 阈值”均不理想：前者一进入就易退出，后者在本机 2560×1440 → 对端 1920×1080（scale 0.75）时只能走到远端约 1/5 屏，且虚拟光标被 clamp 在 1439 永远达不到 1539 的退出阈值。以上调试版本均未发布。
+- 最终方案：**目标端按自己的屏幕范围判断，进入后先 disarm，走深了才 arm 越边退出**。`ReverseEnterLocked` 对 OTi Windows 仍将落点内缩 30px，并设 `reverseExitArmed=false`（Mac/7301 为 true）；`ReverseMoveLocked` 中 OTi 光标向屏幕内深入 `max(120px, 20% 垂直尺寸)`（1080 高即 216px）后 `reverseExitArmed=true`，此后光标回到共享边缘并继续向外才 `ReverseExitLocked(true,true)` 回 3。退出/重新进入会复位。最终 arm 阈值调为 `max(120px, 8% 垂直尺寸)`（1080/1440 高约 120px），避免 1:1 速度下反向穿越要移动很远才触发。
+- 效果：进入后的小幅移动/点击不会退出；arm 后可覆盖整个远端屏幕；再回到共享边缘即可自然穿回。源端仍只发送相对 M，`ParkForwardCursor` 停靠重试/过渡事件吞掉保留；F9/本地键鼠抢回保留。
+- **右键/中键映射错误导致鼠标卡死**：`ForwardToReverse` 的 `B` 消息此前把 515/516 当右键、517/518 当中键，但 Windows 的 `WM_RBUTTONDOWN/UP` 是 516/517、`WM_MBUTTONDOWN/UP` 是 519/520。于是右键只会产生“右键弹起”和中键按下，中键永远不弹起，鼠标像卡死。现按 Windows 实际消息映射；515/518（双击）忽略。新增 left/right/middle 各 down/up 断言。
+- **OTi 点击位置校验**：真机诊断出现目标 `planned=1027,121 actual=1138,207`（相对移动与异步绝对光标不一致/目标桌面输入受限），点击触发 `ReversePositionMatches` 失败后退出控制。现在 OTi Windows 路径在点击时接受实际可见光标位置并把 `reversePos` 重同步到实际坐标；Mac/7301 的严格错位拦截不变。诊断构建实测左/右/中键均收到对应的 down/up，右键/中键不再残留。
+- **自然返回后立即重入**：目标边缘退出后约 0.27s 源端又自动 EnterMac，用户感觉没回来。`PeerReleasedControl` 在 OTi 路径 Release 后把本机光标额外向屏内移 120px，并把边缘进入冷却延长；最终调为 350ms（避免 1.5s 导致再次穿梭“要试好几次”），仍保持 120px 额外内移防止惯性重入。
+- **对端控制本机时高频键入/双击导致鼠标退回**：反向帧原逐条 `BeginInvoke` 到 UI 线程，并设 333ms 过期保护；高频 K/M/B 帧积压时旧帧过期就 `ReverseAbort(true)`（日志只有“已退出对端控制”，无 `reverse edge exit`/`reverse timeout`），同时 UI 排队导致反方向小卡顿。`DispatchReverse` 在 `cableLink=="OTi 2213"` 时改为在 OTi 接收线程按序直接 `ReverseFrame`（加 `reverseLock`），不再经 UI 队列/过期保护；Mac 路径保留原行为。
+- **反控鼠标太快/速度不对称**：原 `reverseScale=h目标/macHeight源` 保持归一化位置，但本机 1440p 被 1080p 对端控制时放大了 1.333 倍（对端 100px→本机 133px），而相反方向为 0.75 倍。OTi Windows↔Windows 改为基础 **像素 1:1**（`reverseScale=1.0`，两方向同速）；同时实现 S 速度帧：接收 `x=25..300` 更新 `reverseGainPercent`，`ReverseMoveLocked` 实际按 `reverseScale*gain/100` 缩放，界面「鼠标速度」终于对 OTi 反向输入生效，默认 100、可在两端界面调整。Mac/7301 的 `h/macHeight` 保持原逻辑。测试覆盖 OTi `reverseScale==1.0`、S=50 使 20px 移动变 10px、恢复 100 后 arm/退出。
+- 单测：OTi `RevEnter(side=0,720,500000)` 落点 `reversePosX==1889`、`reversePosY==540`；`M(20,0)` 到达边缘但未 arm 时不退出；`M(-300,0)`（内移 450px ≥ 384px arm）后 `reverseExitArmed` 为真；再回到共享边缘才退出反控；右键/中键映射断言覆盖。核心 40 + Reverse 13。
+- 版本 1.5.9，已由用户最终真机确认：穿梭与反控正常、全屏可达、速度 1:1、左右中键和高频键入/双击不再导致鼠标退回、键盘剪贴板正常。两端必须同步 1.5.9。
+
 ## [1.5.8] - 2026-12-26（OTi 反控频繁退出修复）
 
 ### 修复

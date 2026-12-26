@@ -104,7 +104,7 @@ partial class Bridge:Form {
  uint clip;
  Point center;
  readonly System.Collections.Generic.Queue<byte[]> urgent=new System.Collections.Generic.Queue<byte[]>();
- int dx,dy;
+  int dx,dy;
  readonly NumericUpDown gain=new NumericUpDown(){Minimum=25,Maximum=300,Increment=5,Value=100};
  int returnY;
  int side;
@@ -416,6 +416,10 @@ partial class Bridge:Form {
    return;
   }
   if(!online)return;
+  if(op=='S'){
+   if(len==0&&x>=25&&x<=300){lock(reverseLock){reverseGainPercent=x;}Trace("reverse gain="+x);}
+   return;
+  }
   if(op=='1'){PeerWantsControl(x,y,len);return;}
   if(op=='2'){PeerAcceptedControl(x,y,len);return;}
   if(op=='3'){PeerReleasedControl(x,y,len);return;}
@@ -520,7 +524,22 @@ partial class Bridge:Form {
   if(len!=0)return;
   if(role.Phase==LinkPhase.Requesting){role.ClearControl();return;}
   if(reverseControl)ReverseAbort(true,false);
-  if(active)Release(false);
+  if(active){
+   Release(false);
+   if(cableLink=="OTi 2213"){
+    // The peer just returned us at its edge. Park 120px further inside and
+    // block edge-entry for 350ms so the still-moving mouse does not immediately
+    // re-enter and make it look like returning control did not work.
+    Rectangle r=InputScreen();
+    Point p=EntryAnchor(side,r,AnchorAlong(r));
+    if(side==0)p.X=Math.Max(r.Left,p.X-120);
+    else if(side==1)p.X=Math.Min(r.Right-1,p.X+120);
+    else if(side==2)p.Y=Math.Min(r.Bottom-1,p.Y+120);
+    else p.Y=Math.Max(r.Top,p.Y-120);
+    Cursor.Position=p;
+    edgeBlockedUntil=InputStamp()+System.Diagnostics.Stopwatch.Frequency*35/100;
+   }
+  }
   UI(delegate{Note("键鼠控制已释放");});
  }
  void Release(){Release(true);}
@@ -597,7 +616,7 @@ partial class Bridge:Form {
   if(c>=0){
    int x=Marshal.ReadInt32(d),y=Marshal.ReadInt32(d,4),msg=m.ToInt32(),flags=Marshal.ReadInt32(d,12);
    // Never turn an injected warp or a delayed injected move into a new edge entry.
-   if((flags&1)!=0&&!AllowInjectedWheel(msg,active,reverseControl,Marshal.ReadIntPtr(d,IntPtr.Size==8?24:20).ToInt64()))
+    if((flags&1)!=0&&!AllowInjectedWheel(msg,active,reverseControl,Marshal.ReadIntPtr(d,IntPtr.Size==8?24:20).ToInt64()))
     return CallNextHookEx(IntPtr.Zero,c,m,d);
    if(reverseControl){
     ReverseAbort(true); // local mouse input takes back (z) and is then allowed through
@@ -622,8 +641,10 @@ partial class Bridge:Form {
      LoseForwardCapture("mouse");return (IntPtr)1;
     }
     if(msg==512){
-     int dx=x-center.X,dy=y-center.Y;
-     if(dx!=0||dy!=0)Send('M',dx,dy);
+     int mx=x-center.X,my=y-center.Y;
+     if(mx!=0||my!=0){
+      Send('M',mx,my);
+     }
     }else if(msg==522){
      int delta=Marshal.ReadInt16(d,10);
      if(delta!=0){Send('W',invertWheel?-delta:delta);wheelSent++;}
@@ -742,7 +763,7 @@ partial class Bridge:Form {
   sync.Text="同步新复制的纯文本";edge.Text="主屏右缘进入对端";
   sync.SetBounds(20,50,220,32);edge.SetBounds(250,50,230,32);
   Button drop=new Button(){Text="拖入文件或文件夹，点击选择文件",AllowDrop=true};
-  Label speed=new Label(){Text="对端鼠标速度 (%) · 100 按屏幕高度匹配"};
+ Label speed=new Label(){Text="对端鼠标速度 (%) · 100 默认（OTi Windows 像素 1:1）"};
   speed.SetBounds(20,91,360,30);gain.SetBounds(390,88,100,30);
   string settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LinkBridge");
   string speedFile=Path.Combine(settings,"speed.txt");
