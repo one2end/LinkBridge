@@ -348,7 +348,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.5.3</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.5.4</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -473,6 +473,10 @@ details.adv[open] .chev{transform:rotate(180deg)}
             <div class="crow">
               <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg></span>
               <span class="cl">边缘进入自动跨屏</span><button class="switch" data-set="edge" role="switch" aria-checked="true" aria-label="边缘进入"></button>
+            </div>
+            <div class="crow">
+              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h7M14 12h7"/><path d="M10 8l4 4-4 4"/></svg></span>
+              <span class="cl">允许对端控制本机键鼠</span><button class="switch" data-set="allowRemote" role="switch" aria-checked="false" aria-label="允许对端控制本机键鼠"></button>
             </div>
             <div class="crow">
               <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 14l2 2 4-4"/></svg></span>
@@ -859,7 +863,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
   $('dropzone').addEventListener('dragleave',function(e){e.preventDefault();$('dropzone').classList.remove('over');});
   $('dropzone').addEventListener('drop',function(e){e.preventDefault();$('dropzone').classList.remove('over');});
 
-  var SWITCH_KEYS=['sync','fileSync','edge','allowFiles','invertWheel'];
+  var SWITCH_KEYS=['sync','fileSync','edge','allowRemote','allowFiles','invertWheel'];
   Array.prototype.forEach.call(document.querySelectorAll('.switch[data-set]'),function(el){
     el.onclick=function(){
       var on=!el.classList.contains('on');

@@ -5,9 +5,8 @@ using System.IO;
 // These only gate what this machine allows the peer to do; the wire protocol
 // keeps its existing shape.
 partial class Bridge {
- // Reverse control (peer taking over this PC) is not a product feature; keep
- // the gate off by default. The field stays for protocol compatibility and the
- // integration tests, but there is no UI switch and no persisted setting.
+ // Peer control is opt-in and must be enabled explicitly on the machine that
+ // will be controlled. The choice persists with the other local settings.
  volatile bool allowRemote=false;
  volatile bool allowFiles=true;    // let the peer browse/download the shared folder
  volatile bool invertWheel=false;  // invert wheel deltas crossing the link (both directions)
@@ -21,6 +20,7 @@ partial class Bridge {
     string k=line.Substring(0,eq).Trim(),v=line.Substring(eq+1).Trim();
     if(k=="allowFiles")allowFiles=v=="1";
     else if(k=="invertWheel")invertWheel=v=="1";
+    else if(k=="allowRemote")allowRemote=v=="1";
    }
   }catch(Exception){}
  }
@@ -28,7 +28,8 @@ partial class Bridge {
   try{
    Directory.CreateDirectory(prefs);
    File.WriteAllText(Path.Combine(prefs,"settings.txt"),
-    "allowFiles="+(allowFiles?"1":"0")+"\r\ninvertWheel="+(invertWheel?"1":"0")+"\r\n");
+     "allowFiles="+(allowFiles?"1":"0")+"\r\ninvertWheel="+(invertWheel?"1":"0")+
+     "\r\nallowRemote="+(allowRemote?"1":"0")+"\r\n");
   }catch(Exception){}
  }
 }

@@ -216,8 +216,9 @@ partial class Bridge {
      throw new Exception("wired-link onboarding guide missing");
     Console.WriteLine("OK wired-link guide is embedded with all connection states");
     if(uiHtml.IndexOf("等待对端连接后即可发送")>=0||uiHtml.IndexOf("加入发送队列")<0||
-       uiHtml.IndexOf("taskOpen")<0||uiHtml.IndexOf("打开位置")<0)
-     throw new Exception("send entry points or open-location action missing");
+       uiHtml.IndexOf("taskOpen")<0||uiHtml.IndexOf("打开位置")<0||
+       uiHtml.IndexOf("data-set=\"allowRemote\"")<0)
+     throw new Exception("send entry points, open-location or remote-control action missing");
     Console.WriteLine("OK file send entry points queue while disconnected");
     if(Bridge.DataOps!="CFDEALJNGVUTOZ[]")throw new Exception("data-lane whitelist diverged from macOS");
     Console.WriteLine("OK data-lane opcode whitelist matches macOS");
@@ -260,6 +261,9 @@ partial class Bridge {
     if(app.CopyPeerSetup(depDir)==null)throw new Exception("recursive deployment copy accepted");
     app.deploySource=null;
     Console.WriteLine("OK peer deployment package prepared, copied and guarded");
+    app.allowRemote=true;app.SaveSettings();app.allowRemote=false;app.LoadSettings();
+    if(!app.allowRemote)throw new Exception("allowRemote setting did not persist");
+    app.allowRemote=false;app.SaveSettings();
     // Borderless window sizing and resize grips: a 125% scaled 1920x1080
     // desktop has only 1040 physical px of working height, less than the
     // 998 CSS-px design strip. Fit the first frame and keep all hit zones.
