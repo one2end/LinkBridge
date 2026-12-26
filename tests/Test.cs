@@ -239,6 +239,8 @@ partial class Bridge {
     byte[] otiCorrupt=(byte[])otiBlock.Clone();otiCorrupt[0xFFEC]^=0x55;
     if(OtiBridge.DecodeLinkBridgeBlock(new byte[65536])!=null||OtiBridge.DecodeLinkBridgeBlock(otiCorrupt)!=null)
      throw new Exception("OTi tunnel accepted empty/corrupt block");
+    if(Bridge.OtiPollDelayMs(true)!=1||Bridge.OtiPollDelayMs(false)!=3)
+     throw new Exception("OTi input polling delay changed unexpectedly");
     Console.WriteLine("OK OTi 2213 tunnel block round-trips and rejects foreign/corrupt blocks");
     // Software & driver deployment: assemble the peer setup folder from a fake
     // current build, copy it, and refuse a recursive copy into the package.
