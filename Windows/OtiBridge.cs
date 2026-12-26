@@ -30,6 +30,10 @@ static class OtiBridge {
  internal const int LinkFrameSize=1024;
  internal const int MaxLinkFramesPerBlock=60;
  static readonly byte[] ZeroBlock=new byte[FrameSize];
+ internal static Action<string> LogSink;
+ static void Log(string text){var sink=LogSink;if(sink!=null)try{sink(text);}catch{}}
+ static readonly Random Jitter=new Random();
+ internal static int NextJitter(int min,int max){lock(Jitter)return Jitter.Next(min,max);}
 
  internal sealed class ProbeResult {
   public bool Found; public string Drive="",Model="OTi Android+Mac",Firmware="";
@@ -37,26 +41,32 @@ static class OtiBridge {
   public string Error="";
  }
 
- static byte[] Scsi(IntPtr h,byte[] cdb,int dataLength,bool dataIn,out int winError,out int scsiStatus,out byte[] sense){
+ static byte[] Scsi(IntPtr h,byte[] cdb,int dataLength,bool dataIn,out int winError,out int scsiStatus,out byte[] sense,byte[] sendData=null){
   winError=0;scsiStatus=0;sense=new byte[32];
   int structSize=Marshal.SizeOf(typeof(ScsiPassThroughDirect));
-  int total=structSize+dataLength+32;
+  // The data phase can be a 64 KiB direct DMA. Keep the SPTD header small but
+  // page-align the direct data buffer; some Windows storage miniports return
+  // zero-filled success for unaligned large SPTD transfers.
+  int total=structSize+dataLength+32+4096;
   IntPtr buffer=Marshal.AllocHGlobal(total);
   try{
    for(int i=0;i<total;i++)Marshal.WriteByte(buffer,i,0);
+   IntPtr dataPtr=new IntPtr((buffer.ToInt64()+structSize+4095)&~4095L);
+   int senseRelative=(int)(dataPtr.ToInt64()-buffer.ToInt64())+dataLength;
    var s=new ScsiPassThroughDirect();
    s.Length=(ushort)structSize;s.CdbLength=16;s.SenseInfoLength=32;s.DataIn=(byte)(dataIn?1:0);
    s.DataTransferLength=(uint)dataLength;s.TimeOutValue=5;
-   s.DataBuffer=new IntPtr(buffer.ToInt64()+structSize);s.SenseInfoOffset=(uint)(structSize+dataLength);
+   s.DataBuffer=dataPtr;s.SenseInfoOffset=(uint)senseRelative;
    s.Cdb=cdb;
    Marshal.StructureToPtr(s,buffer,false);
+   if(!dataIn&&sendData!=null)Marshal.Copy(sendData,0,dataPtr,Math.Min(sendData.Length,dataLength));
    uint returned;bool ok=DeviceIoControl(h,IoctlScsiPassThroughDirect,buffer,(uint)structSize,buffer,(uint)total,out returned,IntPtr.Zero);
    winError=ok?0:Marshal.GetLastWin32Error();
    s=(ScsiPassThroughDirect)Marshal.PtrToStructure(buffer,typeof(ScsiPassThroughDirect));
    scsiStatus=s.ScsiStatus;
-   Marshal.Copy(new IntPtr(buffer.ToInt64()+structSize+dataLength),sense,0,32);
+   Marshal.Copy(new IntPtr(buffer.ToInt64()+senseRelative),sense,0,32);
    byte[] data=new byte[dataLength];
-   Marshal.Copy(new IntPtr(buffer.ToInt64()+structSize),data,0,dataLength);
+   Marshal.Copy(dataPtr,data,0,dataLength);
    return data;
   }finally{Marshal.FreeHGlobal(buffer);}
  }
@@ -146,33 +156,37 @@ static class OtiBridge {
   }
   void WriteRawBlock(byte[] block){
    byte[] cdb={0xD9,0x2A,0xFF,0,0,0,0,0,0,0,0,0,0,0,0x4F,0x54};
-   int we,ss;byte[] sense;Scsi(handle,cdb,FrameSize,false,out we,out ss,out sense);
+   int we,ss;byte[] sense;Scsi(handle,cdb,FrameSize,false,out we,out ss,out sense,block);
    Check(block,we,ss,sense,"OTi 数据写入");
   }
-  void DrainPending(int count,List<byte[]> rawOut){
+  void DrainPending(int count,Action<byte[]> onRaw){
    if(count>256)count=256;
    for(int i=0;i<count;i++){
     byte[] raw=DecodeLinkBridgeBlock(ReadRawBlock());
-    if(raw!=null)rawOut.Add(raw);
+    if(raw!=null&&onRaw!=null)onRaw(raw);
    }
   }
   // Read pending LinkBridge payloads. At most a few rounds so a noisy peer
   // cannot starve our outgoing heartbeat/input pump.
   public List<byte[]> PollAndRead(){
+   return PollAndRead(0);
+  }
+  public List<byte[]> PollAndRead(byte announceTxBlocks){
    var received=new List<byte[]>();
+   Action<byte[]> sink=delegate(byte[] raw){received.Add(raw);};
    for(int round=0;round<4;round++){
-    byte[] status=PollRaw(0);
+    byte[] status=PollRaw(announceTxBlocks);
     if(status[0]!=0x05)break;
     int count=(status[1]<<8)|status[2];
-    if(count>0)DrainPending(count,received);else break;
+    if(count>0)DrainPending(count,sink);else break;
    }
    return received;
   }
-  byte WaitTx(byte txBlocks,List<byte[]> received){
+  byte WaitTx(byte txBlocks,Action<byte[]> onRaw){
    for(int i=0;i<40;i++){
     byte[] status=PollRaw(txBlocks);
     byte state=status[0];
-    if(state==0x05){int count=(status[1]<<8)|status[2];if(count>0)DrainPending(count,received);continue;}
+    if(state==0x05){int count=(status[1]<<8)|status[2];if(count>0)DrainPending(count,onRaw);continue;}
     if(state==0x07||state==0x06||state==0x01||state==0x00||state==0x08||state==0x10)return state;
     System.Threading.Thread.Sleep(5);
    }
@@ -181,29 +195,30 @@ static class OtiBridge {
   // Sends one LinkBridge stream chunk as one 64 KiB block followed by the OTi
   // zero companion block. Returns false if the peer app is offline. RX blocks
   // observed while waiting for TX readiness are appended to received.
-  public bool TrySend(byte[] raw,List<byte[]> received){
+  public bool TrySend(byte[] raw,Action<byte[]> onRaw){
    byte[] block=EncodeLinkBridgeBlock(raw,blockSequence++,messageSequence++);
-   string lastError="";
-   for(int attempt=0;attempt<4;attempt++){
+   string lastError="";byte lastState=lastStatus;
+   for(int attempt=0;attempt<6;attempt++){
     try{
-     byte state=WaitTx(2,received);
+     byte state=WaitTx(2,onRaw);
+     lastState=state;
      if(state==0x07||state==0x06){
       if(state==0x06){
-       state=WaitTx(1,received);
+       state=WaitTx(1,onRaw);
        if(state!=0x07&&state!=0x06)return false;
       }
       WriteRawBlock(block);
       if(state==0x06){
-       state=WaitTx(1,received);
+       state=WaitTx(1,onRaw);
        if(state!=0x07&&state!=0x06)return false;
       }
       WriteRawBlock(ZeroBlock);
       return true;
      }
      if(state==0x01||state==0x00||state==0x08||state==0x10)return false;
-    }catch(IOException ex){lastError=ex.Message;System.Threading.Thread.Sleep(200);}
+    }catch(IOException ex){lastError=ex.Message;Log("OTi TX failed attempt="+(attempt+1)+" state=0x"+lastState.ToString("X2")+" err="+ex.Message);System.Threading.Thread.Sleep(NextJitter(120,480));}
    }
-   if(lastError.Length>0)throw new IOException(lastError);
+   if(lastError.Length>0)Log("OTi TX deferred state=0x"+lastState.ToString("X2")+" "+lastError);
    return false;
   }
   public void Dispose(){
