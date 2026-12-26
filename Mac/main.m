@@ -645,7 +645,7 @@ static void receive(int inEP){
  [NSUserDefaults.standardUserDefaults setInteger:sender.tag forKey:@"windowsWheelMode"];
  updateWheelPolicy();
 }
--(void)inputDiagnostics:(id)sender{
+-(NSString*)diagnosticsText{
  NSString *details;
  @synchronized(reverseInputLock()){
   NSString *owner=control?@"Windows 控制 Mac":reverseActive?@"Mac 控制 Windows":@"本机控制";
@@ -655,8 +655,18 @@ static void receive(int inEP){
     reverseStats.entries,reverseStats.exits,reverseStats.ackTimeouts,reverseStats.tapDisabled,
     reverseStats.warpFailures,reverseStats.overflows,pendingInput.count,reverseStats.unmappedKeys,atomic_load(&wheelReceived),atomic_load(&wheelPosted),atomic_load(&wheelDirectCount),atomic_load(&reverseStats.wheelLoopback),legacyWheel?@"按行":@"像素",lastFault?:@"无"];
  }
+ return details;
+}
+-(void)copyDiagnostics:(id)sender{
+ NSString *v=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]?:@"";
+ NSString *text=[NSString stringWithFormat:@"LinkBridge %@\n%@",v,[self diagnosticsText]];
+ NSPasteboard *pb=[NSPasteboard generalPasteboard];
+ [pb clearContents];[pb setString:text forType:NSPasteboardTypeString];
+ note(@"已复制诊断摘要");
+}
+-(void)inputDiagnostics:(id)sender{
  NSAlert *alert=[NSAlert new];alert.messageText=@"键鼠诊断 · 本次运行";
- alert.informativeText=details;[alert addButtonWithTitle:@"完成"];
+ alert.informativeText=[self diagnosticsText];[alert addButtonWithTitle:@"完成"];
  [alert beginSheetModalForWindow:window completionHandler:nil];
 }
 -(void)permission:(id)sender{

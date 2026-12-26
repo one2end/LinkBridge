@@ -187,6 +187,7 @@ static void setupBrowser(NSView *v){
  updateWheelPolicy();
  [more.menu addItem:NSMenuItem.separatorItem];
  [more.menu addItemWithTitle:@"键鼠诊断…" action:@selector(inputDiagnostics:) keyEquivalent:@""].target=v;
+ [more.menu addItemWithTitle:@"复制诊断摘要" action:@selector(copyDiagnostics:) keyEquivalent:@""].target=v;
  [more.menu addItemWithTitle:@"在 Finder 中显示应用" action:@selector(reveal:) keyEquivalent:@""].target=v;
  [more.menu addItem:NSMenuItem.separatorItem];
  [more.menu addItemWithTitle:@"隐藏到菜单栏" action:@selector(background:) keyEquivalent:@""].target=v;
