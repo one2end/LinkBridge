@@ -4,7 +4,7 @@
 
 [下载最新版本](https://github.com/one2end/LinkBridge/releases/latest) · [迭代计划](docs/迭代计划.md) · [发布流程](docs/发布流程.md) · [验收与验证记录](docs/验收与验证记录.md) · [更新日志](CHANGELOG.md)
 
-**1.5.5 修复（Windows 控制请求解码与边缘重复请求）**：Windows 控制请求的 `1` 帧发送 `(side<<16)|height, 沿边像素`，Mac 用同一布局但 Windows 目标端此前把它直接当成 Mac 的 `(height, 0..1e6 比例)`，收到侧边非 0 的 Windows 请求会抛 `Invalid reverse enter` 断线，侧边 0 也会错位。现在 OTi Windows 路径正确解析 side/height/像素并换算比例；`EnterMac` 在等待确认期间不再被边缘轮询重复触发刷屏。仍为预发布测试版，两端需 **1.5.5**。
+**1.5.5（Windows↔Windows OTi 2213 已实机验证）**：修复 Windows 控制请求 `1` 的 `(side<<16)|height, 沿边像素` 被错误当成 Mac `(height, 0..1e6 比例)` 而断线的问题；等待确认时边缘轮询不再重复请求。真实双机（`GEORGEAMD-PC` ↔ `LINK_VEST`）已验证：双方 ready、双向键鼠控制与 F9/边缘返回、文本剪贴板、131 KiB/256 KiB 文件上传及对端 SHA-256 校验保存、关闭重开后的自动重连。两端都需 **1.5.5**；被控端需手动开启「允许对端控制本机键鼠」。
 **1.5.4 新增（显式远程控制授权）**：Windows 设备页新增「允许对端控制本机键鼠」开关，默认关闭并保存到本地 `settings.txt`。此前 `allowRemote` 固定为 false 且界面没有开关，对端请求控制会被自动拒绝；现在需要在**被控端**手动打开该开关。
 **1.5.3 修复（Windows↔Windows `T` 确认回发）**：两端 1.5.2 能接受两种 `T` 方向，但谁先就绪谁就停止发送 `T`；若另一方错过对方早先的 `T`，就会单方面卡在 `ready=false`。Windows OTi 窗口首次接受 `T` 时回发一次 `T`（后续不再回发，避免回声循环），确保双方都能进入就绪。
 **1.5.2 修复（Windows↔Windows `T` 握手方向）**：Windows 接收端同时接受 `(本机 nonce, peer)` 与 `(peer, 本机 nonce)`；真实 1.5.1 联调已证明 OTi 双向心跳与 256 KiB 文件发送/对端 SHA-256 校验保存成功，但记录显示单边就绪问题在 1.5.2 两端仍可能存在，故 1.5.3 继续补一次性确认。
@@ -34,14 +34,15 @@
 | 对拷线 | 当前状态 |
 | --- | --- |
 | OTi `0EA0:7301`（MI_05 WinUSB） | LinkBridge 既有直连协议；需要 Windows 为接口 MI_05 安装 WinUSB 驱动。被 LinkEngKM / SmartData 等原厂程序占用时需先退出原厂程序。 |
-| OTi `0EA0:2213`（Android+Mac / MacKMLink 类） | **Windows↔Windows**：LinkBridge 私有 OTi 桥接（64 KiB SCSI 隧道），两端需要同为 **1.5.5+**，不依赖原厂 GO! Bridge 或额外驱动；与官方软件、macOS 客户端不互通。已实测双向心跳、双方 ready、剪贴板同步与单向上传/对端校验；键鼠需被控端手动开启授权，控制请求解码在本版修复（见验收记录 K–P 节）。 |
+| OTi `0EA0:2213`（Android+Mac / MacKMLink 类） | **Windows↔Windows**：LinkBridge 私有 OTi 桥接（64 KiB SCSI 隧道），两端需要同为 **1.5.5+**，不依赖原厂 GO! Bridge 或额外驱动；与官方软件、macOS 客户端不互通。真机已验证双向心跳/双方 ready、文本剪贴板、文件上传/对端校验、双向键鼠控制与重连；键鼠需被控端手动开启授权（见验收记录 Q 节）。 |
 
-### OTi 2213 Windows↔Windows（1.5.5 测试通道）
+### OTi 2213 Windows↔Windows（1.5.5 已实机验证）
 
 - 两端都用 USB 连接这根 2213 线并在 Windows 上启动同一版本 LinkBridge；不需要原厂 GO! Bridge/MacKMLink，也不需要为 2213 安装 WinUSB。
 - 客户端识别虚拟光驱后打开 OTi SCSI 通道：用 `D8 00 03` 轮询、`D9 28/64` 读取、`D9 2A/FF` 写入 64 KiB 块；把最多 60 个既有 LB5 帧（每帧 1024 字节）打包成一个私有 `0x7B` 载荷块，头部带 20 字节尾镜像校验。心跳、剪贴板、文件与共享浏览仍复用现有 LB5/LB6 逻辑。
 - Windows 目标端把源端的 `M/B/W/K` 前向帧映射到既有 `ReverseInput` 注入原语；本地键鼠或 F9 仍可抢回控制，退出时释放按键与鼠标按钮。
-- **已验证（真实 2213，两端 1.5.3）**：OTi 双向心跳与双方 `ready=True`；本机发送 256 KiB 文件、对端完成 SHA-256 校验并保存；本地文本剪贴板发送后收到对端同步回显。**未完成**：文件下载、断线重连复验与真实键鼠注入。键鼠控制需在被控端设备页打开「允许对端控制本机键鼠」（1.5.4 新增；默认关闭）。1.5.4 实测确认了 Windows 控制请求 `1` 的解码错误，1.5.5 已修复；请两端更新到 1.5.5。1.5.5 仍先作为 GitHub 预发布版。
+- **真机验证（两端 1.5.5，Windows 11）**：双方 `online=True ready=True`；控制请求被接受后 `active=True` 持续多秒，用户确认对端光标/输入有响应，F9 返回后 `active=False`，反向会话日志 `reverse enter side=3 macH=1080 scale=1.3333` 与 `reverse edge exit` 也通过；文本剪贴板有 `clipboard send/recv` 与“已同步对端文本”；关闭本机重开后可自动重连，并再次发送 131 KiB 测试文件，对端校验并保存。1.5.3 时已发送过 256 KiB 文件。
+- **仍需注意**：文件名含中文/特殊字符、超大文件、远端主动发文件到本机（下载/文件浏览）、文件剪贴板、多显示器与高 DPI 键鼠、真实 Explorer 拖放、资源管理器弹窗、部署包在对端加载、断点续传、Mos 滚轮、认证/加密、macOS 公证等尚未逐项人工验证。Mac 端未实现 OTi 隧道，与官方 GO! Bridge 不互通（按需求不需要）。
 
 「诊断 → 软件与驱动」还提供对端部署：
 
