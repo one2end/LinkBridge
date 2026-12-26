@@ -115,7 +115,12 @@ partial class Bridge {
   else{Data('G',id);Note("请求下载 "+row.Text);}
  }
  void BrowserFrame(char op,int x,int y,byte[] b,int len){
-  if(op=='T'){if(x==nonce&&y==peer){ready=true;Trace("T ready");}return;}
+  if(op=='T'){
+   // Mac echoes a Windows T with (Windows id, Mac id); a Windows peer sends
+   // its own T with (peer id, our id). Accept either orientation.
+   if((x==nonce&&y==peer)||(x==peer&&y==nonce)){ready=true;Trace("T ready");}
+   return;
+  }
   if(op=='U'){MarkActiveReceive("canceled","发送方已中止");Cleanup();incoming.Clear();Note("传输已中止，保留已校验的文件");return;}
   if(op=='J'&&len<9)return;
   long size=op=='J'?BitConverter.ToInt64(b,16):0;
