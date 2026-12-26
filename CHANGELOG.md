@@ -2,6 +2,15 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.5.7] - 2026-12-26（重连不对称与跨线程断线修复）
+
+### 修复
+
+- **输入期连接被重置（跨线程 WebView2）**：1.5.6 真机控制中，18:31:20 本机日志 `OTi Connect error: CoreWebView2 can only be accessed from the UI thread.` → `Fail: OTi 2213 连接失败 …`。根因是 Windows Oti 接收线程执行 `ForwardToReverse → ReverseButtonLocked` 时，点击位置不一致分支直接调用 `LinkNotice`（内部访问 WebView2）而没有切回 UI 线程。现改为 `UI(delegate{LinkNotice(...);})`；点击仍会被拦截并归还控制，不再断线。
+- **重连后单边永远 ready=false**：上述本地 Fail 后，对端没有断（仍显示已连接）；本地新会话发送 T，对端已 ready 但旧逻辑只在 `first=!ready` 时回发 T，导致本地持续 `online=True ready=False`（18:31–18:32 日志），对端则显示已连接——与用户反馈完全一致。Windows OTi 路径现在对每个 T 请求（`len=0`）都回发 echo，不管自己是否已 ready；echo 帧携带 1 字节 body（`len=1`），收到 echo 只置 ready 不再回显，避免循环。旧 1.5.x echo 为 len=0，也能在新逻辑下收敛。
+- 单测更新：OTi 首次请求 echo 带 `len=1`；已 ready 时收到第二个新请求仍会 echo；收到 `len=1` 的 echo 不产生新 echo（防循环）；原有方向/非 OTi 不回显断言保留。`Test.exe` 40 项 OK、`ReverseInputTest.exe` 13 项 OK。
+- 版本 1.5.7，预发布测试版；需两端更新到 1.5.7 后复验 1.5.6 手感与重连对称性。1.5.5/1.5.6 标签不再移动。
+
 ## [1.5.6] - 2026-12-26（OTi 键鼠输入延迟优化）
 
 ### 修复

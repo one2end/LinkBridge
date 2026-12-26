@@ -122,8 +122,11 @@ partial class Bridge {
    // so the peer cannot be left waiting if it became ready before its own T
    // was fetched. Further T frames are ignored to avoid an echo loop.
    if((x==nonce&&y==peer)||(x==peer&&y==nonce)){
-    bool first=!ready;ready=true;Trace("T ready first="+first+" x="+x+" y="+y+" nonce="+nonce+" peer="+peer);
-    if(first&&otiCable&&cableLink=="OTi 2213"){Send('T',nonce,peer);Trace("T echo queued local="+nonce+" peer="+peer);}
+    bool first=!ready;ready=true;Trace("T ready first="+first+" echo="+(len>0)+" x="+x+" y="+y+" nonce="+nonce+" peer="+peer);
+    // Requests have len=0 and echoes carry a 1-byte marker. On OTi Windows,
+    // answer every request even when already ready; this is what lets a peer
+    // that restarted its session finish the T handshake while we stay up.
+    if(otiCable&&cableLink=="OTi 2213"&&len==0){SendOtiTEcho();Trace("T echo queued local="+nonce+" peer="+peer);}
    }
    return;
   }
