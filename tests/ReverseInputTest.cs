@@ -363,6 +363,10 @@ partial class Bridge {
    (log.Key[1].Flags&RevKeyUp)!=0,"forward K maps to local key down/up");
   app.Receive(Frame('K',0x41,0),1024);
   RevCheck(log.Key.Count==2,"duplicate key-up is ignored");
+  app.otiCable=true;app.cableLink="OTi 2213";
+  app.Receive(Frame('M',300,0),1024);
+  RevCheck(app.reverseControl,"OTi Windows outward motion must not auto-exit reverse control");
+  app.otiCable=false;app.cableLink="";
   log.Clear();app.ReverseAbort(false,false);
   RevCheck(!app.reverseControl&&app.reverseKeys.Count==0,"forward-injected state cleans up on exit");
   Console.WriteLine("OK Windows-to-Windows forward M/B/W/K injects through reverse input path");
