@@ -384,6 +384,84 @@ details.adv[open] .chev{transform:rotate(180deg)}
 .tl__item[data-tone="danger"] span{color:var(--danger)}
 .tl__item[data-tone="accent"] span{color:var(--violet)}
 .tl__empty{color:var(--faint);font-size:11px;list-style:none}
+
+/* ===== 1.6.3 visual polish: flat neutral surfaces, no glow, calmer accent ===== */
+:root{
+  --bg:#0b0c0e; --bg-2:#0e1013; --panel:#131518; --panel-2:#181b1f; --panel-3:#20242a;
+  --line:rgba(255,255,255,.065); --line-2:rgba(255,255,255,.038);
+  --ink:#eceef2; --ink-2:#b3b9c4; --muted:#7d8491; --faint:#585f6b;
+  --accent:#6c86ee; --accent-2:#93a7ff; --accent-soft:rgba(108,134,238,.13); --accent-line:rgba(108,134,238,.34);
+  --ok:#3fcb95; --ok-soft:rgba(63,203,149,.10); --ok-line:rgba(63,203,149,.28);
+  --warn:#e9b25e; --warn-soft:rgba(233,178,94,.10); --warn-line:rgba(233,178,94,.30);
+  --danger:#f27c7c; --danger-soft:rgba(242,124,124,.10); --danger-line:rgba(242,124,124,.30);
+  --r:14px; --r-sm:10px;
+  --shadow:none;
+  --shadow-node:0 6px 16px -12px rgba(0,0,0,.8);
+}
+.zoomwrap{background:var(--bg)}
+.top{background:var(--bg);border-bottom:1px solid var(--line-2);height:50px;padding:0 10px 0 14px}
+.mark{background:var(--accent);border-radius:10px;box-shadow:none}
+.bn{font-weight:600;font-size:14px;letter-spacing:0}
+.bn .ver{font-family:var(--mono);font-weight:500;color:var(--faint);font-size:9.5px;margin-left:6px}
+.bs{color:var(--muted);font-size:10.5px}
+.pill{background:transparent;border-color:var(--line);color:var(--ink-2);height:26px;font-weight:500}
+.pill.ok{background:var(--ok-soft);border-color:var(--ok-line);color:var(--ok)}
+.dot.ok,.dot.warn,.dot.danger{box-shadow:none}
+.wbtn{width:28px;height:28px;border-radius:8px;color:var(--muted)}
+.wbtn:hover{background:var(--panel-2)}
+.tabs{margin:8px 14px 2px;padding:0;border:0;background:transparent;border-bottom:1px solid var(--line-2);border-radius:0;gap:4px;display:flex}
+.tabs button{flex:1;height:34px;border-radius:8px 8px 0 0;color:var(--muted);font-weight:500;font-size:12px;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;box-shadow:none}
+.tabs button.on{background:none;color:var(--ink);font-weight:600;border-bottom-color:var(--accent);box-shadow:none}
+.tabs button.on svg{color:var(--accent-2)}
+.tabs .badge{background:var(--accent-soft);color:var(--accent-2);border-radius:99px}
+.content{padding:10px 14px 16px}
+.grid-device,.grid-files,.grid-diag{gap:10px}
+.card{background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:none;padding:14px}
+.cardhead{min-height:22px;margin-bottom:2px}
+.cap{font-weight:600;font-size:11px;color:var(--muted);letter-spacing:0}
+.cl{color:var(--ink-2);font-size:12px}
+.cv{color:var(--muted);font-size:11px}
+.crow{padding:7px 0}
+.crow+.crow{border-top:1px solid var(--line-2)}
+.cic{color:var(--faint)}
+.ghostbtn{background:transparent;border:1px solid var(--line);border-radius:9px;height:30px;color:var(--ink-2);font-weight:500}
+.ghostbtn:hover:not(:disabled){background:var(--panel-2);border-color:var(--line)}
+.mini{display:grid;grid-template-columns:1fr;gap:6px;margin-top:6px}
+.mini .ghostbtn{width:100%}
+.bigbtn{height:40px;border-radius:10px;background:var(--accent);box-shadow:none;font-weight:600;font-size:13px;color:#fff}
+.bigbtn:hover{filter:brightness(1.06)}
+.bigbtn:disabled{background:var(--panel-3);color:var(--muted);opacity:1}
+.bigbtn.give{background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn)}
+.stage{background:var(--bg-2);border:1px solid var(--line-2);border-radius:12px}
+.node{border-radius:11px;background:var(--panel);border-color:var(--line-2)}
+.flowline{height:30px;border-radius:9px;background:var(--bg-2);border-color:var(--line-2);color:var(--muted);font-size:11px}
+.flowline.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-2)}
+.flowline.rev{background:var(--violet-soft);border-color:var(--violet-line);color:var(--violet)}
+.statrow{background:var(--bg-2);border-color:var(--line-2);border-radius:11px;padding:4px;gap:2px;margin:6px 0 4px}
+.stico{border-radius:8px;font-size:9.5px;color:var(--muted);padding:7px 2px 5px}
+.stico[data-tone="good"]{background:var(--ok-soft);color:var(--ok)}
+.stico:hover{background:var(--panel-2)}
+.stico[data-tone="good"]:hover{background:var(--ok-soft);color:var(--ok)}
+.switch{width:32px;height:18px;background:var(--panel-3);border-color:transparent}
+.switch:after{width:12px;height:12px;background:#d9dee8}
+.switch.on{background:var(--accent)}
+.switch.on:after{background:#fff}
+.linkbtn{color:var(--accent-2);font-weight:500;font-size:10.5px}
+.editbtn{border-radius:8px}
+.toolgrid{gap:6px}
+.btn{border-radius:9px;border-color:var(--line);background:transparent;color:var(--ink-2);font-weight:500}
+.btn:hover{background:var(--panel-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.tag{border-radius:99px;font-weight:500;font-size:10px}
+.diag-hero .bigdot{box-shadow:none}
+.quickgrid .qitem{background:var(--bg-2);border-radius:10px}
+.tl__item time{color:var(--faint)}
+.toast{background:#e8ebf1;color:#111318}
+
+.mini{display:flex;justify-content:center;margin-top:8px}
+.mini .ghostbtn{width:auto;padding:0 14px;height:28px;border-color:transparent;background:transparent;color:var(--muted);font-size:11.5px}
+.mini .ghostbtn:hover:not(:disabled){background:var(--panel-2);border-color:transparent;color:var(--ink-2)}
+.bigbtn.give{background:transparent;border:1px solid var(--warn-line);color:var(--warn)}
 </style>
 </head>
 <body>
@@ -393,7 +471,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.6.2</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.6.3</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -460,7 +538,6 @@ details.adv[open] .chev{transform:rotate(180deg)}
           <button class="bigbtn" id="controlBtn" disabled>请求控制对端</button>
           <div class="mini">
             <button class="ghostbtn" id="retryBtn">立即重试</button>
-            <button class="ghostbtn" id="shortcutBtn">快捷键映射</button>
           </div>
         </div>
 
@@ -873,7 +950,6 @@ details.adv[open] .chev{transform:rotate(180deg)}
   /* ---------- buttons & switches ---------- */
   $('controlBtn').onclick=function(){send('control',null);};
   $('retryBtn').onclick=function(){send('retry',null);};
-  $('shortcutBtn').onclick=function(){send('shortcut',null);};
   $('keymapBtn').onclick=function(){send('shortcut',null);};
   $('shareBtn').onclick=function(){send('share',null);};
   $('unshareBtn').onclick=function(){send('unshare',null);};
