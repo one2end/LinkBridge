@@ -99,16 +99,25 @@ int main(void){@autoreleasepool{
  [NSApplication sharedApplication];
  if(getenv("LB_WINDOW_TEST")){
   [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-  window=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,674,708) styleMask:7 backing:NSBackingStoreBuffered defer:NO];
+  NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  window=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,674,780) styleMask:7 backing:NSBackingStoreBuffered defer:NO];
   Drop *view=[[Drop alloc]initWithFrame:window.contentView.bounds];
   window.contentView=view;window.delegate=view;NSApp.delegate=view;
   window.title=@"LinkBridge · UI Test";
+  window.backgroundColor=lbBG();
   NSApp.applicationIconImage=[[NSImage alloc]initWithContentsOfFile:@"LinkBridge.png"];
   setupBrowser(view);[window center];[window orderFront:nil];
-  [window display];
-  NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
-  [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
-  [[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("LB_WINDOW_TEST")] atomically:YES];
+  NSString *base=[NSString stringWithUTF8String:getenv("LB_WINDOW_TEST")];
+  NSArray<NSString*> *suffixes=@[@"",@"-files",@"-keys",@"-diag"];
+  for(NSInteger i=0;i<4;i++){
+   lbSelectPage(i);
+   [window display];
+   NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+   [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
+   NSString *path=i==0?base:[[base stringByDeletingPathExtension] stringByAppendingString:[suffixes[i] stringByAppendingString:@".png"]];
+   [[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
+  }
+  lbSelectPage(0);
   [window miniaturize:nil];
   NSDate *end=[NSDate dateWithTimeIntervalSinceNow:1.1];
   while(end.timeIntervalSinceNow>0){

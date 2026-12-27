@@ -49,6 +49,7 @@ static dispatch_source_t reverseKeepaliveTimer;
 static atomic_int reverseWindowsSide = -1;   // Windows' `s`: 0=Mac right,1=left,2=above,3=below
 static atomic_bool reverseActive = false;
 static atomic_bool reverseCtrlToWin = false; // Control key sends VK_LWIN instead of Ctrl
+static atomic_bool reverseEdgeEnabled = true; // moving onto the shared edge enters reverse control
 static CGPoint reverseSavedPos;
 static atomic_bool reverseAckSupported;
 static double reverseAckDeadline,reverseEdgeAfter;
@@ -436,7 +437,7 @@ static void reverseEnterLocked(int windowsSide, CGPoint cursor) {
     reverseCursorSetFrozen(YES);
     fprintf(stderr, "LB_REVERSE_ENTER side=%d height=%d ratio=%d\n", windowsSide, height, ratio);
     fflush(stderr);
-    note(reverseAckDeadline?@"正在请求控制 Windows":@"Mac 正在控制 Windows · 按 F9 退出");
+    note(reverseAckDeadline?@"正在请求控制 Windows · 等待确认":@"正在控制 Windows · F9 返回 Mac");
 }
 
 static void reverseExitLocked(BOOL sendZ) {
@@ -473,7 +474,7 @@ static void reverseExitLocked(BOOL sendZ) {
     }
     fprintf(stderr, "LB_REVERSE_EXIT sendZ=%d\n", canSend ? 1 : 0);
     fflush(stderr);
-    note(@"键鼠已返回 Mac");
+    note(@"键鼠已返回本机");
 }
 
 // Keepalive: Windows releases the reverse session after 5s without an
@@ -507,7 +508,7 @@ static void reverseInputKeepaliveTick(void) {
 static BOOL reverseInputHandle(Packet b) {
     if(b.op=='a'||b.op=='2'){
         @synchronized(reverseInputLock()){
-            if(reverseActive&&reverseAckDeadline)note(@"已接管 Windows · F9 返回 Mac");
+            if(reverseActive&&reverseAckDeadline)note(@"正在控制 Windows · F9 返回 Mac");
             reverseAckDeadline=0;
         }
         return YES;
@@ -601,7 +602,7 @@ static CGEventRef reverseInputCallback(CGEventTapProxy proxy, CGEventType type,
             if (type == kCGEventMouseMoved) {
                 if(NSProcessInfo.processInfo.systemUptime<reverseEdgeAfter)return event;
                 int ws = atomic_load(&reverseWindowsSide);
-                if (ws >= 0 && ws <= 3) {
+                if (ws >= 0 && ws <= 3 && atomic_load(&reverseEdgeEnabled)) {
                     CGPoint p = CGEventGetLocation(event);
                     double dx = CGEventGetDoubleValueField(event, kCGMouseEventDeltaX);
                     double dy = CGEventGetDoubleValueField(event, kCGMouseEventDeltaY);

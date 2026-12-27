@@ -37,8 +37,8 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 <key>CFBundleName</key><string>LinkBridge</string>
 <key>CFBundleIconFile</key><string>LinkBridge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.6.7</string>
-<key>CFBundleShortVersionString</key><string>1.6.7</string>
+<key>CFBundleVersion</key><string>1.7.0</string>
+<key>CFBundleShortVersionString</key><string>1.7.0</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSDownloadsFolderUsageDescription</key><string>保存来自 Windows 的文件</string>
@@ -127,6 +127,7 @@ static void resetWorld(void){
  atomic_store(&authorized,true);atomic_store(&connected,true);atomic_store(&ready,true);
  atomic_store(&failed,false);atomic_store(&control,NO);
  atomic_store(&reverseWindowsSide,-1);
+ atomic_store(&reverseEdgeEnabled,true);
  reverseF9Down=NO;
 }
 static CGEventRef cb(CGEventType type,CGEventRef e){return reverseInputCallback(NULL,type,e,NULL);}
@@ -287,6 +288,12 @@ static void testEdgeEntryAndMotion(void){
  resetWorld();
  CHECK(reverseInputHandle(packet('s',0,0,NULL,0))==YES);
  CHECK(atomic_load(&reverseWindowsSide)==0);
+ resetCapture();
+ atomic_store(&reverseEdgeEnabled,false);
+ feedMove(-1,400,NO);
+ CHECK(!atomic_load(&reverseActive));
+ CHECK(sentCount==0);
+ atomic_store(&reverseEdgeEnabled,true);
  resetCapture();
  feedMove(-1,400,YES);
  CHECK(atomic_load(&reverseActive));

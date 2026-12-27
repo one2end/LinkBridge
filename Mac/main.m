@@ -18,7 +18,7 @@ static CGRect screen;
 static atomic_bool failed,connected,ready,cancelSend;
 #define DATAOPS "CFDEALJNGVUTOZ[]"
 static atomic_bool fileEnabled,peerFiles;
-static NSButton *fileBox;
+static NSSwitch *fileBox;
 static NSTextField *linkState;
 static _Atomic(double) last;
 static atomic_int cookie,remote;
@@ -35,7 +35,7 @@ static NSButton *retryButton;
 static BOOL occupied;
 static NSPanel *hud;
 static NSUInteger noticeID;
-static NSButton *syncBox;
+static NSSwitch *syncBox;
 static NSInteger change;
 static _Atomic(BOOL) control;
 static BOOL busy,buttons[3],keys[128];
@@ -351,7 +351,7 @@ static BOOL enterForwardControl(Packet b,BOOL reply){
  side=s;scale=r.size.height/h;
  wheelRemainder=0;control=YES;reverseInputExit(YES); // leaving Mac→Windows reverse control first (mutual exclusion)
  pos=s<2?CGPointMake(s==0?24:r.size.width-24,b.y*scale):CGPointMake(b.y*r.size.width/h,s==2?r.size.height-24:24);
- if(status)note(session.peerName.length?[NSString stringWithFormat:@"%@ 正在控制此 Mac",session.peerName]:@"Windows 正在控制 Mac");
+ if(status)note(session.peerName.length?[NSString stringWithFormat:@"%@ 正在控制本机 · F9 收回",session.peerName]:@"Windows 正在控制本机 · F9 收回");
  CGSetLocalEventsSuppressionInterval(0.0001);
  CGAssociateMouseAndMouseCursorPosition(true);
  CGError fw=CGWarpMouseCursorPosition(pos);
@@ -461,7 +461,7 @@ static BOOL handleSession(Packet b){
    @synchronized(eventLock){if(control)releaseInput();}
    @synchronized(reverseInputLock()){if(atomic_load(&reverseActive))reverseExitLocked(NO);}
    sessionClearControl();
-   note(@"键鼠控制已释放");
+   note(@"已退出对端控制");
    return YES;
   }
   if(b.op=='Q'&&b.x==remote&&b.y==cookie){fail(@"Windows 已退出，等待对端启动");return YES;}
@@ -601,8 +601,7 @@ static void receive(int inEP){
 @end
 @implementation Drop
 -(void)drawRect:(NSRect)dirtyRect{
- [NSColor.windowBackgroundColor setFill];NSRectFill(dirtyRect);
- [[NSColor.controlAccentColor colorWithAlphaComponent:.025] setFill];NSRectFillUsingOperation(dirtyRect,NSCompositingOperationSourceOver);
+ [lbBG() setFill];NSRectFill(dirtyRect);
 }
 -(void)background:(id)sender{[self windowShouldClose:window];}
 -(void)showPanel:(id)sender{
@@ -650,18 +649,7 @@ static void receive(int inEP){
  [NSUserDefaults.standardUserDefaults setInteger:sender.tag forKey:@"windowsWheelMode"];
  updateWheelPolicy();
 }
--(NSString*)diagnosticsText{
- NSString *details;
- @synchronized(reverseInputLock()){
-  NSString *owner=control?@"Windows 控制 Mac":reverseActive?@"Mac 控制 Windows":@"本机控制";
-  NSString *tapOK=reverseTap&&CFMachPortIsValid(reverseTap)&&CGEventTapIsEnabled(reverseTap)?@"正常":@"未启动，请检查权限后重新检测";
-  details=[NSString stringWithFormat:@"%@  ·  监听%@\n辅助功能 %@    输入监控 %@\n反向进入 %lu    退出 %lu    确认超时 %lu\n监听被停用 %lu    定位失败 %lu    队列溢出 %lu\n待发送 %u    未映射按键 %lu\nWindows 滚轮   收到 %u    投递 %u    其中直送 %u    回环 %u    %@\n最近中断   %@",
-    owner,tapOK,AXIsProcessTrusted()?@"已授权":@"未授权",CGPreflightListenEventAccess()?@"已授权":@"未授权",
-    reverseStats.entries,reverseStats.exits,reverseStats.ackTimeouts,reverseStats.tapDisabled,
-    reverseStats.warpFailures,reverseStats.overflows,pendingInput.count,reverseStats.unmappedKeys,atomic_load(&wheelReceived),atomic_load(&wheelPosted),atomic_load(&wheelDirectCount),atomic_load(&reverseStats.wheelLoopback),legacyWheel?@"按行":@"像素",lastFault?:@"无"];
- }
- return details;
-}
+-(NSString*)diagnosticsText{return lbDiagnosticsBody();}
 -(void)copyDiagnostics:(id)sender{
  NSString *v=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]?:@"";
  NSString *text=[NSString stringWithFormat:@"LinkBridge %@\n%@",v,[self diagnosticsText]];
@@ -701,20 +689,42 @@ static void receive(int inEP){
   if(session.requesting){writeUSB(packet('3',remote,cookie,NULL,0));sessionClearControl();note(@"已取消控制请求");return;}
   requestWindowsControl();
  }
+-(void)selectPage:(id)sender{if([sender isKindOfClass:NSButton.class])lbSelectPage(((NSButton*)sender).tag);}
+-(void)statIcon:(id)sender{
+ NSInteger i=((NSView*)sender).tag;
+ switch(i){
+  case 0:syncBox.state=syncBox.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleTextSync:syncBox];break;
+  case 1:fileBox.state=fileBox.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleFileClip:fileBox];break;
+  case 2:lbEdgeSwitch.state=lbEdgeSwitch.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleEdge:lbEdgeSwitch];break;
+  case 3:lbAllowSwitch.state=lbAllowSwitch.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleControlAllowed:lbAllowSwitch];break;
+  case 4:lbSelectPage(1);break;
+  case 5:note(@"Windows 滚轮方向在「更多 → Windows 鼠标滚轮」设置");break;
+ }
+ if(i!=4)refreshBrowserChrome();
+}
  -(void)toggleTips:(id)sender{status.hidden=!tips.state;if(status.hidden)[hud orderOut:nil];[NSUserDefaults.standardUserDefaults setBool:status.hidden forKey:@"quiet"];}
- -(void)toggleTextSync:(id)sender{[NSUserDefaults.standardUserDefaults setBool:syncBox.state==NSControlStateValueOn forKey:@"textSync"];}
- -(void)toggleFileClip:(id)sender{[NSUserDefaults.standardUserDefaults setBool:fileBox.state==NSControlStateValueOn forKey:@"fileSync"];}
+ -(void)toggleTextSync:(id)sender{[NSUserDefaults.standardUserDefaults setBool:syncBox.state==NSControlStateValueOn forKey:@"textSync"];refreshBrowserChrome();}
+ -(void)toggleFileClip:(id)sender{[NSUserDefaults.standardUserDefaults setBool:fileBox.state==NSControlStateValueOn forKey:@"fileSync"];refreshBrowserChrome();}
+-(void)toggleEdge:(id)sender{
+ BOOL on=[sender isKindOfClass:NSSwitch.class]?((NSSwitch*)sender).state==NSControlStateValueOn:!atomic_load(&reverseEdgeEnabled);
+ atomic_store(&reverseEdgeEnabled,on);
+ [NSUserDefaults.standardUserDefaults setBool:on forKey:@"edgeEntry"];
+ note(on?@"已开启边缘跨屏":@"已关闭边缘跨屏，仍可按 F9 请求控制");
+ refreshBrowserChrome();
+}
 -(void)toggleControlAllowed:(id)sender{
  allowControl=!allowControl;
  [NSUserDefaults.standardUserDefaults setBool:allowControl forKey:@"allowRemoteControl"];
  if(sender)[sender setState:allowControl?NSControlStateValueOn:NSControlStateValueOff];
+ if(lbAllowSwitch)lbAllowSwitch.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
+ if(lbAllowItem)lbAllowItem.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
  if(!allowControl){
   @synchronized(eventLock){if(control)releaseInput();}
   @synchronized(reverseInputLock()){if(atomic_load(&reverseActive))reverseInputExit(YES);}
   writeUSB(packet('3',remote,cookie,NULL,0));
   sessionClearControl();
  }
- note(allowControl?@"已允许对端控制此 Mac":@"已禁止对端控制此 Mac");
+ note(allowControl?@"已允许对端控制本机":@"已禁止对端控制本机");
 }
 -(void)toggleCtrlAsWin:(id)sender{
  BOOL on=!atomic_load(&reverseCtrlToWin);
@@ -722,7 +732,10 @@ static void receive(int inEP){
  [NSUserDefaults.standardUserDefaults setBool:on forKey:@"ctrlAsWinKey"];
  if([sender isKindOfClass:NSMenuItem.class])
   ((NSMenuItem*)sender).state=on?NSControlStateValueOn:NSControlStateValueOff;
+ if(lbCtrlSwitch)lbCtrlSwitch.state=on?NSControlStateValueOn:NSControlStateValueOff;
+ if(lbCtrlItem)lbCtrlItem.state=on?NSControlStateValueOn:NSControlStateValueOff;
  note(on?@"Control 键现在发送 Windows 键":@"Control 键恢复为 Ctrl");
+ refreshBrowserChrome();
 }
 -(void)permissionInput:(id)sender{
  CGRequestListenEventAccess();
@@ -735,7 +748,7 @@ static void receive(int inEP){
 -(void)unshare:(id)sender{share(nil);}
 -(void)pick:(id)sender{
  NSOpenPanel *p=NSOpenPanel.openPanel;p.allowsMultipleSelection=YES;p.canChooseDirectories=YES;
- if(p.runModal==NSModalResponseOK)sendScoped(p.URLs,0);
+ if(p.runModal==NSModalResponseOK){lbSelectPage(1);sendScoped(p.URLs,0);}
 }
 -(void)inbox:(id)sender{
  [NSFileManager.defaultManager createDirectoryAtPath:inboxPath() withIntermediateDirectories:YES attributes:nil error:nil];
@@ -784,6 +797,7 @@ static void receive(int inEP){
 -(void)draggingEnded:(id<NSDraggingInfo>)sender{transferBox.borderWidth=0;}
 -(BOOL)performDragOperation:(id<NSDraggingInfo>)sender{
  transferBox.borderWidth=0;
+ lbSelectPage(1);
  sendScoped([sender.draggingPasteboard readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}],0);return YES;
 }
 -(BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)app{return NO;}
@@ -813,11 +827,13 @@ int main(int argc,char **argv){@autoreleasepool{
   reverseCursorRecoverNow();
   id ctrlWinPref=[NSUserDefaults.standardUserDefaults objectForKey:@"ctrlAsWinKey"];
   atomic_store(&reverseCtrlToWin,ctrlWinPref?[ctrlWinPref boolValue]:YES);
+  id edgePref=[NSUserDefaults.standardUserDefaults objectForKey:@"edgeEntry"];
+  atomic_store(&reverseEdgeEnabled,edgePref?[edgePref boolValue]:YES);
   if(!testMode)NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
   window=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,674,780) styleMask:7 backing:NSBackingStoreBuffered defer:NO];
  window.title=@"LinkBridge";window.releasedWhenClosed=NO;
  window.titlebarAppearsTransparent=YES;window.titleVisibility=NSWindowTitleHidden;
- window.backgroundColor=[NSColor colorWithCalibratedWhite:0.055 alpha:1];
+ window.backgroundColor=lbBG();
  Drop *drop=[[Drop alloc]initWithFrame:window.contentView.bounds];window.contentView=drop;NSApp.delegate=drop;
  [drop registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
  setupBrowser(drop);
@@ -916,38 +932,39 @@ int main(int argc,char **argv){@autoreleasepool{
    sendAction.hidden=busy;cancelAction.hidden=!busy;
    unshareAction.hidden=!shared;
    emptyFiles.hidden=rows.count>0;
-   if(!available)emptyFiles.stringValue=@"连接后可浏览 Windows 共享的文件";
-   if(!available)linkState.textColor=(recovering||occupied)?NSColor.systemOrangeColor:NSColor.labelColor;
+   if(!available)emptyFiles.stringValue=@"连接后可浏览对端共享的文件";
+   if(!available)linkState.textColor=(recovering||occupied)?lbWarn():lbInk2();
    if(!available&&recovering)guide.stringValue=@"正在自动重连，未完成的文件需要重新发送。";
    if(available&&authorized&&(!reverseTap||!CGEventTapIsEnabled(reverseTap))){
     guide.stringValue=@"反向控制未启动，请检查辅助功能和输入监控，在「更多」中重新检测";
    }else if(available&&authorized){
     NSString *peer=session.peerName.length?session.peerName:@"Windows";
     if(session.peerV2){
-     guide.stringValue=session.requesting?[NSString stringWithFormat:@"等待 %@ 确认接管",peer]:
-       control?[NSString stringWithFormat:@"%@ 键鼠 → 此 Mac · F9 收回",peer]:
-       atomic_load(&reverseActive)?[NSString stringWithFormat:@"此 Mac 键鼠 → %@ · F9 返回",peer]:
+     guide.stringValue=session.requesting?[NSString stringWithFormat:@"正在请求控制 %@ · 等待确认",peer]:
+       control?[NSString stringWithFormat:@"%@ 正在控制本机 · F9 收回",peer]:
+       atomic_load(&reverseActive)?[NSString stringWithFormat:@"正在控制 %@ · F9 返回 Mac",peer]:
        [NSString stringWithFormat:@"对等连接 · F9 请求控制 %@",peer];
     }else{
      int sideIndex=atomic_load(&reverseWindowsSide);
      NSString *where=(sideIndex>=0&&sideIndex<4)?@[@"右侧",@"左侧",@"上方",@"下方"][sideIndex]:nil;
      NSString *layout=where?[@"Mac 在 Windows " stringByAppendingString:where]:@"键鼠已授权";
-     guide.stringValue=control?@"Windows 正在控制此 Mac · F9 收回":atomic_load(&reverseActive)?@"正在控制 Windows    ·    F9 返回 Mac":[layout stringByAppendingString:@"    ·    F9 切换键鼠"];
+     guide.stringValue=control?@"Windows 正在控制本机 · F9 收回":atomic_load(&reverseActive)?@"正在控制 Windows · F9 返回 Mac":[layout stringByAppendingString:@" · F9 切换键鼠"];
     }
     peerNameLabel.stringValue=ready?(session.peerName.length?session.peerName:@"Windows"):@"等待发现";
     if(session.peerV2){
      roleLabel.stringValue=session.isCoordinator?@"本机为协调端":@"对端为协调端";
-     directionLabel.stringValue=session.requesting?[NSString stringWithFormat:@"等待 %@ 确认接管",peer]:
-       control?[NSString stringWithFormat:@"%@ 键鼠 → 此 Mac",peer]:
-       atomic_load(&reverseActive)?[NSString stringWithFormat:@"此 Mac 键鼠 → %@",peer]:
-       [NSString stringWithFormat:@"对等连接 · F9 请求控制 %@",peer];
+     directionLabel.stringValue=session.requesting?@"等待对端确认":
+       control?[NSString stringWithFormat:@"%@ 键鼠 → 本机",peer]:
+       atomic_load(&reverseActive)?[NSString stringWithFormat:@"本机键鼠 → %@",peer]:
+       @"等待请求";
     }else{
      roleLabel.stringValue=@"旧协议";
-     directionLabel.stringValue=control?@"Windows 键鼠 → 此 Mac":atomic_load(&reverseActive)?@"此 Mac 键鼠 → Windows":@"USB 已连接 · F9 切换";
+     directionLabel.stringValue=control?@"Windows 键鼠 → 本机":atomic_load(&reverseActive)?@"本机键鼠 → Windows":@"USB 已连接";
     }
-    controlAction.title=control||atomic_load(&reverseActive)?@"收回控制":session.requesting?@"取消请求":@"请求控制";
-    controlAction.enabled=available&&authorized;
+    controlAction.title=control||atomic_load(&reverseActive)?@"收回控制":session.requesting?@"取消请求":@"请求控制对端";
+    controlAction.enabled=available&&authorized&&CGPreflightListenEventAccess();
    }
+   refreshBrowserChrome();
   }
   if(failed)return;
   if(session.requesting&&now()-session.requestedAt>5){
