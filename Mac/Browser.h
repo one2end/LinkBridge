@@ -223,6 +223,7 @@ static NSTextField *lbAXState,*lbListenState,*lbDiagDetail,*lbDiagEvents;
 static NSMutableArray<NSDictionary*> *lbEvents;
 static NSString *lbEventSignature;
 static NSInteger lbDiagCycle;
+static BOOL lbTabKeysActive=YES;
 
 static void lbStyleTab(NSInteger i,BOOL on){
  if(!lbTabButtons[i])return;
@@ -239,6 +240,15 @@ static void lbSelectPage(NSInteger index){
  }
  NSRect f=lbTabButtons[index].frame;
  lbTabUnderline.frame=NSMakeRect(f.origin.x,666,f.size.width,3);
+}
+// While either side is being controlled, number keys belong to the remote
+// desktop, not to the local page tabs.
+static void lbSyncTabShortcuts(void){
+ BOOL want=!(control||atomic_load(&reverseActive));
+ if(want==lbTabKeysActive)return;
+ lbTabKeysActive=want;
+ for(NSInteger i=0;i<4;i++)
+  lbTabButtons[i].keyEquivalent=want?[NSString stringWithFormat:@"%ld",(long)(i+1)]:@"";
 }
 static void lbStyleStat(NSInteger i,BOOL on){
  NSButton *b=lbStatIcons[i];if(!b)return;
@@ -618,6 +628,9 @@ static void setupBrowser(NSView *v){
   b.frame=NSMakeRect(16+i*160.5,670,160.5,34);
   NSImage *img=[NSImage imageWithSystemSymbolName:symbols[i] accessibilityDescription:tabs[i]];
   img.template=YES;b.image=img;b.imagePosition=NSImageLeading;b.imageHugsTitle=YES;b.alignment=NSTextAlignmentCenter;
+  b.keyEquivalent=[NSString stringWithFormat:@"%ld",(long)(i+1)];
+  b.keyEquivalentModifierMask=NSEventModifierFlagCommand;
+  b.toolTip=[NSString stringWithFormat:@"%@（⌘%ld）",tabs[i],(long)i+1];
   [v addSubview:b];lbTabButtons[i]=b;
  }
  lbHairline(v,NSMakeRect(16,668,642,1));

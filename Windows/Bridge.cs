@@ -18,6 +18,7 @@ partial class Bridge:Form {
  [DllImport("winusb.dll",SetLastError=true)] static extern bool WinUsb_ReadPipe(IntPtr h,byte ep,byte[] data,int n,out int count,IntPtr ov);
  [DllImport("winusb.dll",SetLastError=true)] static extern bool WinUsb_WritePipe(IntPtr h,byte ep,byte[] data,int n,out int count,IntPtr ov);
  [DllImport("winusb.dll",SetLastError=true)] static extern bool WinUsb_SetPipePolicy(IntPtr h,byte ep,int policy,int size,ref int value);
+ [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
  delegate IntPtr Hook(int code,IntPtr msg,IntPtr data);
  [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id,Hook hook,IntPtr mod,int thread);
  [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
@@ -351,10 +352,17 @@ partial class Bridge:Form {
   }){IsBackground=true};
   writer.Start();files.Start();reader.Start();
   Trace("Connect: writer/files/reader started");
+  // Keep the host awake while the USB session is open; idle sleep powers the
+  // port down and makes the peer see a lane timeout/reconnect cycle. Display
+  // sleep is still allowed and manual sleep still disconnects.
+  const uint ES_CONTINUOUS=0x80000000,ES_SYSTEM_REQUIRED=0x00000001;
+  if(SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED)!=0)Trace("system sleep assertion on");
   try{
    ReadLane(h,input);
   }catch(Exception e){Fail("键鼠通道读取失败 · "+e.Message);
-  }finally{stop=true;wake.Set();writer.Join();files.Join();reader.Join();Cleanup();}
+  }finally{stop=true;wake.Set();writer.Join();files.Join();reader.Join();Cleanup();
+   SetThreadExecutionState(ES_CONTINUOUS);Trace("system sleep assertion off");
+  }
  }
  void ReadLane(IntPtr h,byte ep){
    byte[] b=new byte[1024];

@@ -221,6 +221,9 @@ partial class Bridge {
        uiHtml.IndexOf("peer-auth")<0)
      throw new Exception("wired-link onboarding guide missing");
     Console.WriteLine("OK wired-link guide is embedded with all connection states");
+    if(uiHtml.IndexOf("Ctrl+1")<0||uiHtml.IndexOf("e.ctrlKey")<0||uiHtml.IndexOf("tabHints")<0||uiHtml.IndexOf("lastState.give")<0)
+     throw new Exception("page keyboard shortcuts missing");
+    Console.WriteLine("OK Ctrl+1..4 page shortcuts are embedded");
     if(uiHtml.IndexOf("等待对端连接后即可发送")>=0||uiHtml.IndexOf("加入发送队列")<0||
        uiHtml.IndexOf("taskOpen")<0||uiHtml.IndexOf("打开位置")<0||
        uiHtml.IndexOf("data-set=\"allowRemote\"")<0)

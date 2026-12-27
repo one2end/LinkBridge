@@ -497,7 +497,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.8.0</span></div>
+        <div class="bn">LinkBridge<span class="ver">v2.0.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -846,6 +846,14 @@ details.adv[open] .chev{transform:rotate(180deg)}
     if(p==='device'){requestAnimationFrame(function(){refreshGeo();if(!drag)setRel(rel.x,rel.y,false);});}
   }
   tabBtns.forEach(function(b){b.onclick=function(){switchPage(b.getAttribute('data-page'));};});
+  var tabHints={device:'设备 (Ctrl+1)',files:'文件 (Ctrl+2)',key:'按键 (Ctrl+3)',diag:'诊断 (Ctrl+4)'};
+  tabBtns.forEach(function(b){b.title=tabHints[b.getAttribute('data-page')]||'';});
+  document.addEventListener('keydown',function(e){
+    if(!e.ctrlKey||e.altKey||e.shiftKey||e.metaKey)return;
+    if(lastState&&lastState.give)return;
+    var p={'1':'device','2':'files','3':'key','4':'diag'}[e.key];
+    if(p){e.preventDefault();switchPage(p);}
+  });
 
   /* ---------- toast ---------- */
   var toastTimer;

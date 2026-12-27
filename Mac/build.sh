@@ -37,8 +37,8 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 <key>CFBundleName</key><string>LinkBridge</string>
 <key>CFBundleIconFile</key><string>LinkBridge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.8.0</string>
-<key>CFBundleShortVersionString</key><string>1.8.0</string>
+<key>CFBundleVersion</key><string>2.0.0</string>
+<key>CFBundleShortVersionString</key><string>2.0.0</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppSleepDisabled</key><true/>

@@ -2,6 +2,19 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [2.0.0] - 2026-12-27（2.0 稳定版：连接期间两端防睡眠 + 页签快捷键）
+
+### 新增 / 改动
+- **Windows 连接期间阻止空闲系统睡眠**：USB 会话打开期间调用 `SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED)`，连接关闭/退出时释放；与 Mac 的 `PreventUserIdleSystemSleep` 对齐，显示器仍可休眠，手动睡眠仍会断开。
+- **页签快捷键**：Windows 用 `Ctrl+1/2/3/4`、Mac 用 `⌘1/2/3/4` 切换到设备 / 文件 / 按键 / 诊断；按钮悬停给出提示。键鼠控制对方或被控制期间自动停用，避免把数字键从远端桌面抢走。
+- 包含 1.8.0 的 Mac 空闲睡眠根因修复、心跳移出主线程、App Nap 退出、USB 瞬断容忍、`allowRemoteControl` 启动加载、Windows「对端待授权」引导，以及项目清理（旧构建包/临时目录/本地画布文件；保留所有构建、测试与设计文档）。
+
+### 验证
+- Windows：`Build.cmd` 54 OK + `REVERSE INPUT TESTS PASSED`；连接期间 trace 出现 `system sleep assertion on`（线程级请求，断线时由 finally 释放、进程退出由系统回收）。
+- macOS：`shortcuts` 通过（含空闲睡眠断言检查）+ `PASS reverse input: 723 checks, 0 failures`；`LB_WINDOW_TEST` 四页截图核对。
+- 真机：Mac 1.8.0/2.0.0 部署后 `pmset -g assertions` 显示 `PreventUserIdleSystemSleep`；Windows 1.8.0/2.0.0 trace `online=True ready=True permitted=True`；`allowRemoteControl=false` 重启后 `permitted=False`，恢复后 `permitted=True`。
+- 版本 2.0.0；两端都更新。
+
 ## [1.8.0] - 2026-12-27（Mac 频繁断连：空闲睡眠与 USB 瞬断修复）
 
 ### 修复

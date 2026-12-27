@@ -112,6 +112,8 @@ int main(void){@autoreleasepool{
   window.backgroundColor=lbBG();
   NSApp.applicationIconImage=[[NSImage alloc]initWithContentsOfFile:@"LinkBridge.png"];
   setupBrowser(view);[window center];[window orderFront:nil];
+  for(NSInteger i=0;i<4;i++){NSString *expect=[NSString stringWithFormat:@"%ld",(long)i+1];assert([lbTabButtons[i].keyEquivalent isEqual:expect]);}
+  BOOL oldControl=control;control=YES;lbSyncTabShortcuts();assert(lbTabButtons[0].keyEquivalent.length==0);control=oldControl;lbSyncTabShortcuts();assert(lbTabButtons[0].keyEquivalent.length==1);
   NSString *base=[NSString stringWithUTF8String:getenv("LB_WINDOW_TEST")];
   NSArray<NSString*> *suffixes=@[@"",@"-files",@"-keys",@"-diag"];
   for(NSInteger i=0;i<4;i++){

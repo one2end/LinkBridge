@@ -1034,6 +1034,7 @@ int main(int argc,char **argv){@autoreleasepool{
     controlAction.enabled=available&&authorized&&CGPreflightListenEventAccess();
    }
    refreshBrowserChrome();
+   lbSyncTabShortcuts();
   }
   if(failed)return;
   if(session.requesting&&now()-session.requestedAt>5){
