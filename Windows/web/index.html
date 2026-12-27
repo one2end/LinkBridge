@@ -463,31 +463,89 @@ details.adv[open] .chev{transform:rotate(180deg)}
 .mini .ghostbtn:hover:not(:disabled){background:var(--panel-2);border-color:transparent;color:var(--ink-2)}
 .bigbtn.give{background:transparent;border:1px solid var(--warn-line);color:var(--warn)}
 
-/* 1.6.4 keymap tab (integrated in-app instead of a separate dialog first) */
+/* keys tab: cross-side mapping board + rule recorder */
 .grid-key{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
-@media (min-width:640px){.grid-key{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}.grid-key>.card:first-child{grid-column:1/-1}}
-#page-key .cardhead .editbtn{margin-left:auto}
-.klist{list-style:none;margin:4px 0 0;display:grid;gap:4px;max-height:210px;overflow-y:auto}
-.krow{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--bg-2);font-size:11.5px}
-.krow .ksrc{color:var(--ink);font-weight:500}
-.krow .karrow{color:var(--faint)}
-.krow .kdst{color:var(--accent-2);font-family:var(--mono);font-size:11px}
-.kempty{color:var(--faint);font-size:11px}
+@media (min-width:640px){.grid-key{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}.grid-key>.wide{grid-column:1/-1}}
+.kschemes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.kscheme{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg-2);color:var(--ink-2);transition:border-color .15s,background .15s}
+.kscheme:hover{border-color:var(--accent-line);background:var(--panel-2)}
+.kscheme.on{border-color:var(--accent-line);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.ks-title{font-size:11.5px;font-weight:700;color:var(--ink)}
+.kscheme.on .ks-title{color:var(--accent-2)}
+.ks-sub{max-width:100%;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kmap{--ku:72px;--kh:50px;--kg:5px;display:grid;gap:var(--kg);margin-top:10px;padding:10px;border-radius:12px;background:var(--bg-2);border:1px solid var(--line-2)}
+.kmap-row{display:flex;gap:var(--kg)}
+.kmap-key{box-sizing:border-box;position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;flex:none;width:calc(var(--ku)*var(--u) + var(--kg)*(var(--u) - 1));height:var(--kh);padding:6px 8px 5px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.03),0 1px 0 rgba(0,0,0,.3)}
+.kmap-key.ghost{justify-content:center;align-items:center;background:var(--bg-2);border-color:var(--line-2);box-shadow:none;color:var(--faint);font-size:13px;opacity:.55}
+.kmap-to{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:650;line-height:1.15;color:var(--accent-2)}
+.kmap-from{font-size:10px;font-weight:500;color:var(--ink-2)}
+.kmap-legend{margin-top:7px;font-size:10px;color:var(--faint)}
+.kmap-opt{display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line-2)}
+.kmap-opt .cl{font-size:11.5px;color:var(--ink-2)}
+.kmap-opt.disabled{opacity:.45}
 .note{color:var(--faint);font-size:10.5px;line-height:1.55;margin-top:8px}
 
+.keyrec{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:8px;align-items:stretch;margin-top:8px}
+.krecbox{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;min-height:126px;text-align:left;padding:10px 11px;border-radius:11px;border:1px solid var(--line);background:var(--bg-2);transition:border-color .15s,background .15s,box-shadow .15s}
+.krecbox:hover{border-color:var(--accent-line);background:var(--panel-2)}
+.krecbox.rec{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 2px rgba(124,150,248,.14)}
+.krhead{font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.krchips{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:24px}
+.krplaceholder{font-size:11px;color:var(--faint)}
+.krhint{margin-top:auto;font-size:10px;line-height:1.45;color:var(--faint)}
+.krecbox.rec .krhint,.krecbox.rec .krplaceholder{color:var(--accent-2)}
+.krecarrow{display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:16px}
+.krecside{display:flex;flex-direction:column;gap:7px;min-width:0}
+.krmods-label{font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.krmods{display:flex;flex-wrap:wrap;gap:5px}
+.kmod{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 7px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--faint);font-size:10px;transition:border-color .15s,background .15s,color .15s}
+.kmod span{font-size:14px;line-height:1;color:var(--ink-2)}
+.kmod small{font-size:9px;font-weight:600;letter-spacing:0}
+.kmod:hover{border-color:var(--accent-line);color:var(--ink-2)}
+.kmod.on{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-2)}
+.kmod.on span{color:var(--accent-2)}
+.krecbox-dst{flex:1;min-height:90px}
+.kpreview{display:flex;align-items:center;gap:10px;min-height:42px;margin-top:9px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2)}
+.kp-label{flex:none;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.kp-route{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.kp-side{display:flex;align-items:center;flex-wrap:wrap;gap:3px;min-height:22px;font-size:23px;line-height:1;color:var(--faint)}
+.kp-side.dst{color:var(--accent-2)}
+.kp-arrow{color:var(--faint)}
+.krecactions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:8px}
+.krecactions .btn{height:30px;padding:0 14px;font-size:11px}
+.krecactions .ghostbtn{height:28px;padding:0 11px;font-size:10.5px}
+.kchips{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px;min-width:0}
+.kchip{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg-2);font-family:var(--mono);font-size:10.5px;font-weight:600;color:var(--ink);white-space:nowrap;line-height:1}
+.kchip.mod{color:var(--ink-2);border-color:var(--line-2)}
+.kchip.dst{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-2)}
+.kchip.ghost{color:var(--faint);font-family:inherit;font-weight:500;border-color:transparent;background:transparent;padding:0 2px}
+.krchips .kchip{height:24px;font-size:11px}
+.klist{list-style:none;margin:4px 0 0;display:grid;gap:5px;max-height:230px;overflow-y:auto}
+.krule{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:9px;border:1px solid transparent;background:var(--bg-2);cursor:pointer;transition:border-color .15s,background .15s}
+.krule:hover{border-color:var(--accent-line);background:var(--panel-2)}
+.krule .kchips{flex:1}
+.karrow{flex:none;color:var(--faint);font-size:12px}
+.kempty{color:var(--faint);font-size:11px;padding:5px 2px}
 .kdel{margin-left:auto;flex:none;color:var(--faint);font-size:10px;line-height:1;padding:4px 5px;border-radius:6px}
 .kdel:hover{color:var(--danger);background:var(--danger-soft)}
-#page-key .cardhead .ghostbtn{height:24px;padding:0 8px;font-size:10.5px;margin-left:auto}
-
-/* 1.6.6 in-web rule recorder */
-.kmods{gap:12px;color:var(--ink-2);font-size:11px}
-.kmods label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
-.kmods input{accent-color:var(--accent);width:12px;height:12px;margin:0}
-.krec{font-family:var(--mono);font-size:10.5px;color:var(--muted);min-width:44px;text-align:right}
-.krec[data-on]{color:var(--accent-2)}
-#page-key .crow .ghostbtn{height:24px;padding:0 10px;font-size:10.5px}
-#page-key .crow .btn{height:28px;padding:0 14px;font-size:11px}
-#keyAddMsg{margin-left:8px}
+.kactions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kactions .ghostbtn{height:26px;padding:0 9px;font-size:10.5px}
+.kbuiltin{display:grid;gap:0;margin-top:5px}
+.kbrow{display:flex;align-items:center;gap:8px;min-height:27px;border-top:1px solid var(--line-2)}
+.kbrow:first-child{border-top:0}
+.kbfrom{flex:1;min-width:0;font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kbto{flex:none;font-family:var(--mono);font-size:10.5px;color:var(--accent-2);white-space:nowrap}
+.kbuiltin.off{opacity:.35}
+#keyAddMsg{flex:1;min-width:80px;max-width:none;text-align:right}
+@media (max-width:560px){
+ .kmap{--ku:56px;--kh:46px;--kg:4px}
+ .keyrec{grid-template-columns:minmax(0,1fr)}
+ .krecarrow{display:none}
+ .krecbox{min-height:104px}
+ .krecbox-dst{min-height:82px}
+ .kscheme{padding:7px 8px}
+ .kmod{padding:0 6px}
+}
 </style>
 </head>
 <body>
@@ -497,7 +555,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v2.0.2</span></div>
+        <div class="bn">LinkBridge<span class="ver">v2.1.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -639,42 +697,94 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <!-- ================= KEYS ================= -->
     <section class="page" id="page-key">
       <div class="grid-key">
+        <div class="card wide">
+          <div class="cardhead">
+            <span class="cap">按键映射</span>
+            <span class="tag accent" id="keyScheme">Windows 习惯</span>
+            <span class="subnote">Windows 键盘 → Mac</span>
+          </div>
+          <div class="kschemes" id="keySchemes">
+            <button type="button" class="kscheme" data-scheme="habit">
+              <span class="ks-title">Windows 习惯</span>
+              <span class="ks-sub">Ctrl → ⌘ · Win → ⌃ · Alt → ⌥</span>
+            </button>
+            <button type="button" class="kscheme" data-scheme="native">
+              <span class="ks-title">Mac 原生</span>
+              <span class="ks-sub">Ctrl → ⌃ · Win → ⌘ · Alt → ⌥</span>
+            </button>
+          </div>
+          <div class="kmap" id="keyBoard" role="group" aria-label="Windows 修饰键映射到 Mac"></div>
+          <div class="kmap-legend">按键上方是 Mac 收到的键，下方是 Windows 键</div>
+          <div class="kmap-opt">
+            <span class="cl">Finder 前台单按 Delete → 移到废纸篓</span>
+            <button type="button" class="switch" id="keyTrashSw" role="switch" aria-checked="true" aria-label="Finder 中 Delete 移到废纸篓"></button>
+          </div>
+          <div class="note">F9 两端都保留用于跨屏控制；自定义规则优先于内置方案。颜色高亮的一行是当前生效方案。</div>
+        </div>
+
+        <div class="card wide">
+          <div class="cardhead">
+            <span class="cap">录制自定义规则</span>
+            <span class="subnote">录制时会暂时收回跨屏控制</span>
+          </div>
+          <div class="keyrec">
+            <button type="button" class="krecbox" id="keySrcRec" aria-label="录制 Windows 原组合键">
+              <span class="krhead">Windows 原按键</span>
+              <span class="krchips" id="keySrcVal"><span class="krplaceholder">点击录制</span></span>
+              <span class="krhint" id="keySrcHint">按下完整组合键，例如 Ctrl + Shift + P</span>
+            </button>
+            <span class="krecarrow">→</span>
+            <div class="krecside">
+              <div class="krmods-label">Mac 修饰键（点击选择）</div>
+              <div class="krmods" id="keyDstMods" aria-label="Mac 修饰键">
+                <button type="button" class="kmod" data-dst-mod="1" aria-pressed="false" title="Command (⌘)"><span>⌘</span><small>Command</small></button>
+                <button type="button" class="kmod" data-dst-mod="2" aria-pressed="false" title="Option (⌥)"><span>⌥</span><small>Option</small></button>
+                <button type="button" class="kmod" data-dst-mod="4" aria-pressed="false" title="Shift (⇧)"><span>⇧</span><small>Shift</small></button>
+                <button type="button" class="kmod" data-dst-mod="8" aria-pressed="false" title="Control (⌃)"><span>⌃</span><small>Control</small></button>
+              </div>
+              <button type="button" class="krecbox krecbox-dst" id="keyDstRec" aria-label="录制 Mac 目标主键">
+                <span class="krhead">Mac 目标</span>
+                <span class="krchips" id="keyDstVal"><span class="krplaceholder">点击录制</span></span>
+                <span class="krhint" id="keyDstHint">先点上方 Mac 修饰键，再按目标主键</span>
+              </button>
+            </div>
+          </div>
+          <div class="kpreview" id="keyPreview">
+            <span class="kp-label">预览</span>
+            <span class="kp-route"><span class="kp-side" id="keyPrevSrc">—</span><span class="kp-arrow">→</span><span class="kp-side" id="keyPrevDst">—</span></span>
+          </div>
+          <div class="krecactions">
+            <button type="button" class="btn primary" id="keyAddBtn" disabled>添加 / 覆盖规则</button>
+            <button type="button" class="ghostbtn" id="keyClearRec">清空录制</button>
+            <span class="cv" id="keyAddMsg"></span>
+          </div>
+        </div>
+
         <div class="card">
           <div class="cardhead">
-            <span class="cap">按键与输入方案</span>
-            <span class="tag accent" id="keyScheme">Windows 习惯</span>
-            <button class="editbtn" id="keyEditBtn">编辑快捷键…</button>
+            <span class="cap">自定义规则</span>
+            <span class="tag" id="keyCount">0 条</span>
+            <span class="subnote">单击规则可载入修改</span>
           </div>
-          <div class="rows">
-            <div class="crow"><span class="cl">当前方案</span><span class="cv" id="keySchemeText">Windows 习惯</span></div>
-            <div class="crow"><span class="cl">自定义规则</span><span class="cv" id="keyCount">0 条</span></div>
-            <div class="crow"><span class="cl">Mac 原生模式（Win→⌘、Ctrl→⌃、Alt→⌥）</span><button type="button" class="switch" id="keyNativeSw" role="switch" aria-checked="false" aria-label="Mac 原生模式"></button></div>
-            <div class="crow"><span class="cl">Finder 前台单按 Delete 移到废纸篓</span><button type="button" class="switch" id="keyTrashSw" role="switch" aria-checked="true" aria-label="Delete 移到废纸篓"></button></div>
-          </div>
-          <div class="note">快捷键映射只改「本机键盘 → Mac 端按键」的翻译；自定义规则优先于内置方案，保存在本机 keys.txt，不影响对端反向输入。</div>
-        </div>
-        <div class="card">
-          <div class="cardhead"><span class="cap">自定义规则</span><span class="subnote">源 → 目标</span><button class="ghostbtn" id="keyResetBtn" title="清空全部自定义规则">恢复全部默认</button></div>
           <ul class="klist" id="keyRows"><li class="kempty">内置方案生效中 · 尚无自定义规则</li></ul>
-        </div>
-        <div class="card">
-          <div class="cardhead"><span class="cap">添加 / 覆盖规则</span><span class="subnote" id="keyAddHint">按主键并勾选修饰键</span></div>
-          <div class="rows">
-            <div class="crow"><span class="cl">源（Windows 按键）</span><button type="button" class="ghostbtn" id="keySrcRec">录制</button><span class="cv krec" id="keySrcVal">未录制</span></div>
-            <div class="crow kmods"><label><input type="checkbox" id="keySrcC">Ctrl</label><label><input type="checkbox" id="keySrcA">Alt</label><label><input type="checkbox" id="keySrcS">Shift</label><label><input type="checkbox" id="keySrcW">Win</label></div>
-            <div class="crow"><span class="cl">目标（Mac 发送）</span><button type="button" class="ghostbtn" id="keyDstRec">录制</button><span class="cv krec" id="keyDstVal">未录制</span></div>
-            <div class="crow kmods"><label><input type="checkbox" id="keyDstM">Cmd</label><label><input type="checkbox" id="keyDstO">Option</label><label><input type="checkbox" id="keyDstS">Shift</label><label><input type="checkbox" id="keyDstC">Control</label></div>
-            <div class="crow"><button type="button" class="btn primary" id="keyAddBtn" disabled>添加 / 覆盖</button><span class="cv" id="keyAddMsg"></span></div>
+          <div class="kactions">
+            <button type="button" class="ghostbtn" id="keyImportBtn">导入…</button>
+            <button type="button" class="ghostbtn" id="keyExportBtn">导出…</button>
+            <button type="button" class="ghostbtn" id="keyResetBtn" title="清空全部自定义规则">恢复全部默认</button>
           </div>
         </div>
+
         <div class="card">
-          <div class="cardhead"><span class="cap">内置转换（Windows 习惯）</span></div>
-          <div class="rows">
-            <div class="crow"><span class="cl">Ctrl + C / V / X / A / S / Z / F</span><span class="cv">⌘ 对应键</span></div>
-            <div class="crow"><span class="cl">Ctrl + Y</span><span class="cv">⌘ + ⇧ + Z</span></div>
-            <div class="crow"><span class="cl">Ctrl + ← / →</span><span class="cv">⌥ + ← / →</span></div>
-            <div class="crow"><span class="cl">Ctrl + 退格</span><span class="cv">⌥ + 退格</span></div>
+          <div class="cardhead"><span class="cap">内置转换</span><span class="subnote" id="keyBuiltinNote">Windows 习惯时生效</span></div>
+          <div class="kbuiltin" id="keyBuiltin">
+            <div class="kbrow"><span class="kbfrom">Ctrl + C / V / X / A / S / Z / F</span><span class="kbto">⌘ + 对应键</span></div>
+            <div class="kbrow"><span class="kbfrom">Ctrl + Y</span><span class="kbto">⌘ + ⇧ + Z</span></div>
+            <div class="kbrow"><span class="kbfrom">Ctrl + ← / →</span><span class="kbto">⌥ + ← / →</span></div>
+            <div class="kbrow"><span class="kbfrom">Ctrl + 退格 / Delete</span><span class="kbto">⌥ + 退格 / Delete</span></div>
+            <div class="kbrow"><span class="kbfrom">Home / End</span><span class="kbto">⌘ + ← / →</span></div>
+            <div class="kbrow"><span class="kbfrom">Ctrl + Home / End</span><span class="kbto">⌘ + ↑ / ↓</span></div>
           </div>
+          <div class="note" id="keyBuiltinOff" style="display:none">Mac 原生模式保留系统原生语义，不应用 Windows 习惯的自动转换。</div>
         </div>
       </div>
     </section>
@@ -1425,77 +1535,249 @@ details.adv[open] .chev{transform:rotate(180deg)}
 
 <script>
 (function(){
+ 'use strict';
  function el(id){return document.getElementById(id);}
- window.renderKeymap=function(s){
-  if(!el('keyScheme'))return;
-  el('keyScheme').textContent=s.keymap||'Windows 习惯';
-  el('keySchemeText').textContent=s.keymap||'Windows 习惯';
-  el('keyCount').textContent=(s.keymapCount||0)+' 条';
-  var ns=el('keyNativeSw'); if(ns){ns.classList.toggle('on',!!s.nativeMode);ns.setAttribute('aria-checked',s.nativeMode?'true':'false');}
-  var ts=el('keyTrashSw'); if(ts){ts.classList.toggle('on',!!s.trashDefault);ts.setAttribute('aria-checked',s.trashDefault?'true':'false');}
-  var rows=el('keyRows'); if(!rows)return;
+ function send(type,value){
+  if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage({type:type,value:value===undefined?null:value});
+ }
+ var srcCode=0,dstCode=0,recording=null,liveMods=0,last=null,msgTimer=0;
+ var MOD_SRC=[{bit:1,label:'Ctrl'},{bit:2,label:'Alt'},{bit:4,label:'Shift'},{bit:8,label:'Win'}];
+ var MOD_DST=[{bit:1,label:'⌘',name:'Command'},{bit:2,label:'⌥',name:'Option'},{bit:4,label:'⇧',name:'Shift'},{bit:8,label:'⌃',name:'Control'}];
+ var KEY_NAMES={8:'Backspace',9:'Tab',12:'Clear',13:'Enter',19:'Pause',20:'Caps',27:'Esc',32:'Space',33:'Page Up',34:'Page Down',35:'End',36:'Home',37:'←',38:'↑',39:'→',40:'↓',44:'Print Screen',45:'Insert',46:'Delete',144:'Num Lock',145:'Scroll Lock'};
+ var OEM_NAMES={186:';',187:'=',188:',',189:'-',190:'.',191:'/',192:'`',219:'[',220:'\\',221:']',222:"'"};
+ function keyLabel(vk){
+  if(vk>=65&&vk<=90)return String.fromCharCode(vk);
+  if(vk>=48&&vk<=57)return String.fromCharCode(vk);
+  if(vk>=96&&vk<=105)return 'Num'+(vk-96);
+  if(vk>=112&&vk<=135)return 'F'+(vk-111);
+  if(vk>=106&&vk<=111)return {106:'Num *',107:'Num +',108:'Num Enter',109:'Num -',110:'Num .',111:'Num /'}[vk];
+  if(KEY_NAMES[vk])return KEY_NAMES[vk];
+  if(OEM_NAMES[vk])return OEM_NAMES[vk];
+  return 'VK'+vk;
+ }
+ function isModifierVk(vk){return vk===16||vk===17||vk===18||vk===91||vk===92||(vk>=160&&vk<=165);}
+ function targetSupported(vk){
+  if(vk===0x78||isModifierVk(vk))return false;
+  if((vk>=65&&vk<=90)||(vk>=48&&vk<=57)||(vk>=96&&vk<=111)||(vk>=112&&vk<=123))return true;
+  return [8,9,12,13,20,27,32,33,34,35,36,37,38,39,40,44,45,46,144,186,187,188,189,190,191,192,219,220,221,222].indexOf(vk)>=0;
+ }
+ function chip(text,extra,title){
+  var s=document.createElement('span');s.className='kchip'+(extra?' '+extra:'');s.textContent=text;
+  if(title)s.title=title;
+  return s;
+ }
+ function fillChord(el,code,target,placeholder){
+  el.innerHTML='';
+  if(!code){if(placeholder){var p=document.createElement('span');p.className='krplaceholder';p.textContent=placeholder;el.appendChild(p);}return;}
+  var mods=(code>>8)&15,vk=code&255,list=target?MOD_DST:MOD_SRC;
+  for(var i=0;i<list.length;i++)if(mods&list[i].bit)el.appendChild(chip(list[i].label,target?'dst mod':'mod',list[i].name));
+  if(vk)el.appendChild(chip(keyLabel(vk),target?'dst':''));
+  else if(placeholder)el.appendChild(chip('…','ghost'));
+ }
+ function drawSource(){
+  var e=el('keySrcVal');if(!e)return;
+  if(recording==='src')fillChord(e,liveMods<<8,false,'按下组合键…');
+  else fillChord(e,srcCode,false,'点击录制');
+ }
+ function drawTarget(){
+  var e=el('keyDstVal');if(!e)return;
+  if(recording==='dst')fillChord(e,dstCode&~255,true,'按下目标主键…');
+  else fillChord(e,dstCode,true,'点击录制');
+ }
+ function drawPills(){
+  var pills=document.querySelectorAll('#keyDstMods .kmod');
+  for(var i=0;i<pills.length;i++){
+   var bit=parseInt(pills[i].getAttribute('data-dst-mod'),10)||0;
+   var on=(dstCode&(bit<<8))!==0;
+   pills[i].classList.toggle('on',on);pills[i].setAttribute('aria-pressed',on?'true':'false');
+  }
+ }
+ function drawPreview(){
+  var a=el('keyPrevSrc'),b=el('keyPrevDst');
+  if(a)fillChord(a,srcCode,false,'—');
+  if(b)fillChord(b,dstCode,true,'—');
+ }
+ function refreshAdd(){
+  var a=el('keyAddBtn');if(a)a.disabled=!!recording||!(srcCode&255)||!(dstCode&255);
+  var c=el('keyClearRec');if(c)c.disabled=!recording&&!srcCode&&!dstCode;
+ }
+ function drawAll(){drawSource();drawTarget();drawPills();drawPreview();refreshAdd();}
+ function setHints(){
+  var sh=el('keySrcHint'),dh=el('keyDstHint');
+  if(sh)sh.textContent=recording==='src'?'正在录制… 按 Esc 取消':'按下完整组合键，例如 Ctrl + Shift + P';
+  if(dh)dh.textContent=recording==='dst'?'请按目标主键… 按 Esc 取消':'先点上方 Mac 修饰键，再按目标主键';
+ }
+ function clearRecUi(){
+  var s=el('keySrcRec'),d=el('keyDstRec');
+  if(s)s.classList.remove('rec');if(d)d.classList.remove('rec');
+  setHints();
+ }
+ function flash(text,ms){
+  var m=el('keyAddMsg');if(!m)return;
+  m.textContent=text||'';
+  if(msgTimer)clearTimeout(msgTimer);
+  if(text&&ms)msgTimer=setTimeout(function(){if(m.textContent===text)m.textContent='';},ms);
+ }
+ function startRec(mode){
+  if(recording)cancelRecording(true);
+  recording=mode;liveMods=0;clearRecUi();
+  var s=el('keySrcRec'),d=el('keyDstRec');
+  if(mode==='src'&&s)s.classList.add('rec');
+  if(mode==='dst'&&d)d.classList.add('rec');
+  setHints();drawSource();drawTarget();refreshAdd();flash('',0);
+  send('keyRecord',{on:true,mode:mode});
+ }
+ function cancelRecording(sendOff){
+  var was=recording;recording=null;liveMods=0;clearRecUi();drawSource();drawTarget();refreshAdd();
+  if(sendOff&&was)send('keyRecord',{on:false});
+ }
+ function handleCapture(vk,mods,fromBackend){
+  if(!recording||!vk)return;
+  if(vk===120){flash('F9 保留给跨屏切换，不能录制',2600);cancelRecording(!fromBackend);return;}
+  if(recording==='src')srcCode=(vk&255)|((mods&15)<<8);
+  else{
+   if(!targetSupported(vk)){flash('这个键没有对应的 Mac 键',2600);cancelRecording(!fromBackend);return;}
+   dstCode=(dstCode&~255)|(vk&255);
+  }
+  recording=null;liveMods=0;clearRecUi();drawSource();drawTarget();drawPills();drawPreview();refreshAdd();
+  flash('已录制；点击「添加 / 覆盖规则」',2600);
+  if(!fromBackend)send('keyRecord',{on:false});
+ }
+ window.__keyRec=function(d){
+  if(!d)return;
+  if(d.cancel){if(recording)cancelRecording(false);return;}
+  if(d.started)return;
+  if(d.error){flash('录制未开始',2200);if(recording)cancelRecording(false);return;}
+  if(d.code!=null){
+   var vk=d.vk!=null?parseInt(d.vk,10):(parseInt(d.code,10)&255);
+   var mods=d.mods!=null?parseInt(d.mods,10):((parseInt(d.code,10)>>8)&15);
+   handleCapture(vk,mods,true);
+   return;
+  }
+  if(d.mods!=null&&recording==='src'){liveMods=parseInt(d.mods,10)||0;drawSource();return;}
+ };
+ var ROWS=[
+  [{u:1.75,src:'Caps',dst:'F19'},{u:1,ghost:'A'},{u:1,ghost:'S'},{u:1,ghost:'D'}],
+  [{u:2.25,src:'Shift',dst:'⇧ Shift'},{u:1,ghost:'Z'},{u:1,ghost:'X'}],
+  [{u:1.25,src:'Ctrl',dst:''},{u:1,src:'Win',dst:''},{u:1,src:'Alt',dst:''},{u:3,ghost:'Space'}]
+ ];
+ function renderBoard(native){
+  var board=el('keyBoard');if(!board)return;
+  board.innerHTML='';
+  for(var r=0;r<ROWS.length;r++){
+   var row=document.createElement('div');row.className='kmap-row';
+   for(var i=0;i<ROWS[r].length;i++){
+    var c=ROWS[r][i],k=document.createElement('div');
+    k.className='kmap-key'+(c.ghost?' ghost':'');k.style.setProperty('--u',c.u);
+    if(c.ghost){k.textContent=c.ghost;k.setAttribute('aria-hidden','true');}
+    else{
+     var dst=c.dst,full=dst;
+     if(c.src==='Ctrl'){dst=native?'⌃ Ctrl':'⌘ Cmd';full=native?'⌃ Control':'⌘ Command';}
+     if(c.src==='Win'){dst=native?'⌘ Cmd':'⌃ Ctrl';full=native?'⌘ Command':'⌃ Control';}
+     if(c.src==='Alt'){dst='⌥ Opt';full='⌥ Option';}
+     if(c.src==='Shift'){dst='⇧ Shift';full='⇧ Shift';}
+     var a=document.createElement('span');a.className='kmap-to';a.textContent=dst;
+     var b=document.createElement('span');b.className='kmap-from';b.textContent=c.src;
+     k.appendChild(a);k.appendChild(b);k.title=c.src+' → '+full;k.setAttribute('aria-label',c.src+' → '+full);
+    }
+    row.appendChild(k);
+   }
+   board.appendChild(row);
+  }
+ }
+ function renderRules(s){
+  var rows=el('keyRows');if(!rows)return;
   rows.innerHTML='';
-  var list=s.keymapRules||[];
+  var list=s&&s.keymapRules?s.keymapRules:[];
   if(!list.length){var e=document.createElement('li');e.className='kempty';e.textContent='内置方案生效中 · 尚无自定义规则';rows.appendChild(e);return;}
   list.forEach(function(it){
-   var li=document.createElement('li');li.className='krow';
-   var a=document.createElement('span');a.className='ksrc';a.textContent=it.src;
+   var li=document.createElement('li');li.className='krule';
+   var a=document.createElement('span');a.className='kchips';
+   if(typeof it.srcCode==='number')fillChord(a,it.srcCode,false,'');else a.appendChild(chip(it.src||'?',''));
    var ar=document.createElement('span');ar.className='karrow';ar.textContent='→';
-   var b=document.createElement('span');b.className='kdst';b.textContent=it.dst;
-   li.appendChild(a);li.appendChild(ar);li.appendChild(b);
+   var b=document.createElement('span');b.className='kchips';
+   if(typeof it.dstCode==='number')fillChord(b,it.dstCode,true,'');else b.appendChild(chip(it.dst||'?','dst'));
    var dl=document.createElement('button');dl.type='button';dl.className='kdel';dl.textContent='✕';dl.title='删除此条规则';
-   dl.onclick=function(){send('keymapDel',{code:it.code});};
-   li.appendChild(dl);rows.appendChild(li);
+   dl.onclick=function(ev){if(ev)ev.stopPropagation();send('keymapDel',{code:it.code});};
+   li.onclick=function(){
+    if(typeof it.srcCode!=='number'||typeof it.dstCode!=='number')return;
+    if(recording)cancelRecording(true);
+    srcCode=it.srcCode;dstCode=it.dstCode;liveMods=0;clearRecUi();drawAll();
+    flash('已载入，修改后点击「添加 / 覆盖规则」',2600);
+   };
+   li.appendChild(a);li.appendChild(ar);li.appendChild(b);li.appendChild(dl);rows.appendChild(li);
   });
- };
- var b=el('keyEditBtn'); if(b)b.onclick=function(){send('shortcut',null);};
- var nsw=el('keyNativeSw'); if(nsw)nsw.onclick=function(){send('toggle',{key:'nativeMode',on:!nsw.classList.contains('on')});};
- var tsw=el('keyTrashSw'); if(tsw)tsw.onclick=function(){send('toggle',{key:'trashDefault',on:!tsw.classList.contains('on')});};
- var rst=el('keyResetBtn'); if(rst)rst.onclick=function(){send('keymapReset',null);};
- (function(){
-  if(!document.getElementById('page-key'))return;
-  var srcCode=0,dstCode=0,recording=null;
-  function keyName(e){
-   var c=e.keyCode;
-   if(c>=65&&c<=90)return String.fromCharCode(c);
-   if(c>=48&&c<=57)return String.fromCharCode(c);
-   if(c>=112&&c<=123)return 'F'+(c-111);
-   var m={32:'Space',13:'Enter',9:'Tab',27:'Esc',8:'Backspace',46:'Delete',45:'Insert',44:'PrintScreen',37:'Left',38:'Up',39:'Right',40:'Down',33:'PgUp',34:'PgDn',35:'End',36:'Home',20:'CapsLock',186:';',187:'=',188:',',189:'-',190:'.',191:'/',192:'`',219:'[',220:'\\',221:']',222:"'"};
-   return m[c]||e.key||('VK'+c);
+ }
+ window.renderKeymap=function(s){
+  if(!el('keyScheme'))return;
+  s=s||{};last=s;
+  var native=!!s.nativeMode;
+  el('keyScheme').textContent=native?'Mac 原生':'Windows 习惯';
+  el('keyCount').textContent=(s.keymapCount||0)+' 条';
+  var schemes=document.querySelectorAll('#keySchemes .kscheme');
+  for(var i=0;i<schemes.length;i++){
+   var on=(schemes[i].getAttribute('data-scheme')==='native')===native;
+   schemes[i].classList.toggle('on',on);schemes[i].setAttribute('aria-pressed',on?'true':'false');
   }
-  function isMod(vk){return vk===16||vk===17||vk===18||vk===91||vk===92;}
-  function stopRec(){recording=null;}
-  document.addEventListener('keydown',function(e){
-   if(!recording)return;
-   if(e.keyCode===27){e.preventDefault();e.stopPropagation();stopRec();return;}
-   if(isMod(e.keyCode)){e.preventDefault();e.stopPropagation();return;}
-   e.preventDefault();e.stopPropagation();
-   var name=keyName(e);
-   if(recording==='src'){srcCode=e.keyCode;el('keySrcVal').textContent=name;el('keySrcVal').setAttribute('data-on','');}
-   else{dstCode=e.keyCode;el('keyDstVal').textContent=name;el('keyDstVal').setAttribute('data-on','');}
-   stopRec();refreshAdd();
-  },true);
-  function mods(ids){var v=0;for(var i=0;i<ids.length;i++){var c=el(ids[i]);if(c&&c.checked)v|=(256<<i);}return v;}
-  function refreshAdd(){var b=el('keyAddBtn');if(b)b.disabled=!(srcCode&&dstCode);}
-  var sr=el('keySrcRec'),dr=el('keyDstRec');
-  if(sr)sr.onclick=function(){recording='src';el('keySrcVal').textContent='请按键…';el('keyDstVal').textContent=dstCode?el('keyDstVal').textContent:'未录制';};
-  if(dr)dr.onclick=function(){recording='dst';el('keyDstVal').textContent='请按键…';};
-  ['keySrcC','keySrcA','keySrcS','keySrcW','keyDstM','keyDstO','keyDstS','keyDstC'].forEach(function(id){var c=el(id);if(c)c.onchange=refreshAdd;});
-  var ab=el('keyAddBtn');
-  if(ab)ab.onclick=function(){
-   if(!srcCode||!dstCode)return;
-   var src=srcCode|mods(['keySrcC','keySrcA','keySrcS','keySrcW']);
-   var dst=dstCode|mods(['keyDstM','keyDstO','keyDstS','keyDstC']);
-   send('keymapAdd',{src:src,dst:dst});
-   el('keyAddMsg').textContent='已提交';
-   srcCode=0;dstCode=0;el('keySrcVal').textContent='未录制';el('keyDstVal').textContent='未录制';
-   el('keySrcVal').removeAttribute('data-on');el('keyDstVal').removeAttribute('data-on');
-   ['keySrcC','keySrcA','keySrcS','keySrcW','keyDstM','keyDstO','keyDstS','keyDstC'].forEach(function(id){var c=el(id);if(c)c.checked=false;});
-   refreshAdd();
-   setTimeout(function(){if(el('keyAddMsg'))el('keyAddMsg').textContent='';},1500);
+  var ts=el('keyTrashSw');
+  if(ts){
+   ts.classList.toggle('on',!!s.trashDefault);ts.setAttribute('aria-checked',s.trashDefault?'true':'false');
+   ts.disabled=native;
+   var opt=ts.parentNode;if(opt)opt.classList.toggle('disabled',native);
+  }
+  var bi=el('keyBuiltin'),off=el('keyBuiltinOff'),bn=el('keyBuiltinNote');
+  if(bi)bi.classList.toggle('off',native);
+  if(off)off.style.display=native?'':'none';
+  if(bn)bn.textContent=native?'Mac 原生时停用':'Windows 习惯时生效';
+  renderBoard(native);renderRules(s);refreshAdd();
+ };
+ var sr=el('keySrcRec'),dr=el('keyDstRec');
+ if(sr)sr.onclick=function(){if(recording==='src')cancelRecording(true);else startRec('src');};
+ if(dr)dr.onclick=function(){if(recording==='dst')cancelRecording(true);else startRec('dst');};
+ var pills=document.querySelectorAll('#keyDstMods .kmod');
+ for(var p=0;p<pills.length;p++){
+  pills[p].onclick=function(){
+   var bit=parseInt(this.getAttribute('data-dst-mod'),10)||0;
+   dstCode^=(bit<<8);drawTarget();drawPills();drawPreview();refreshAdd();
   };
- })();
- try{if(window.lastState&&window.renderKeymap)renderKeymap(window.lastState);}catch(e){}
+ }
+ var schemes=document.querySelectorAll('#keySchemes .kscheme');
+ for(var q=0;q<schemes.length;q++){
+  schemes[q].onclick=function(){
+   var native=this.getAttribute('data-scheme')==='native';
+   if(recording)cancelRecording(true);
+   send('toggle',{key:'nativeMode',on:native});
+  };
+ }
+ var tsw=el('keyTrashSw');
+ if(tsw)tsw.onclick=function(){if(this.disabled)return;send('toggle',{key:'trashDefault',on:!this.classList.contains('on')});};
+ var rst=el('keyResetBtn');if(rst)rst.onclick=function(){if(recording)cancelRecording(true);send('keymapReset',null);};
+ var imp=el('keyImportBtn');if(imp)imp.onclick=function(){if(recording)cancelRecording(true);send('keymapImport',null);};
+ var exp=el('keyExportBtn');if(exp)exp.onclick=function(){if(recording)cancelRecording(true);send('keymapExport',null);};
+ var clr=el('keyClearRec');if(clr)clr.onclick=function(){
+  if(recording)cancelRecording(true);
+  srcCode=0;dstCode=0;liveMods=0;clearRecUi();drawAll();flash('',0);
+ };
+ var ab=el('keyAddBtn');if(ab)ab.onclick=function(){
+  if(recording||!(srcCode&255)||!(dstCode&255))return;
+  send('keymapAdd',{src:srcCode,dst:dstCode});
+  flash('已提交',1600);
+  srcCode=0;dstCode=0;liveMods=0;clearRecUi();drawAll();
+ };
+ document.addEventListener('keydown',function(e){
+  if(!recording)return;
+  if(e.keyCode===27){e.preventDefault();e.stopPropagation();cancelRecording(true);return;}
+  if(isModifierVk(e.keyCode)){
+   e.preventDefault();e.stopPropagation();
+   if(recording==='src'){liveMods=(e.ctrlKey?1:0)|(e.altKey?2:0)|(e.shiftKey?4:0)|(e.metaKey?8:0);drawSource();}
+   return;
+  }
+  e.preventDefault();e.stopPropagation();
+  var mods=(e.ctrlKey?1:0)|(e.altKey?2:0)|(e.shiftKey?4:0)|(e.metaKey?8:0);
+  handleCapture(e.keyCode,mods,false);
+ },true);
+ try{if(window.lastState)renderKeymap(window.lastState);else renderKeymap({});}catch(e){}
+ drawAll();
 })();
 </script>
 </body>

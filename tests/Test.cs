@@ -233,6 +233,12 @@ partial class Bridge {
        uiHtml.IndexOf("id=\"capKeys\"")>=0||uiHtml.IndexOf("window.updateStatIcons")<0)
      throw new Exception("device page still duplicates stat icons or shortcut entry");
     Console.WriteLine("OK device page duplicates and shortcut row removed");
+    if(uiHtml.IndexOf("id=\"keyBoard\"")<0||uiHtml.IndexOf("id=\"keySrcRec\"")<0||
+       uiHtml.IndexOf("id=\"keyDstRec\"")<0||uiHtml.IndexOf("id=\"keyDstMods\"")<0||
+       uiHtml.IndexOf("id=\"keyEditBtn\"")>=0||uiHtml.IndexOf("id=\"keyNativeSw\"")>=0||
+       uiHtml.IndexOf("send('keyRecord'")<0||uiHtml.IndexOf("window.__keyRec")<0)
+     throw new Exception("keys page visual mapping or chord recorder missing");
+    Console.WriteLine("OK keys page has visual mapping board and chord recorder");
     if(Bridge.DataOps!="CFDEALJNGVUTOZ[]")throw new Exception("data-lane whitelist diverged from macOS");
     Console.WriteLine("OK data-lane opcode whitelist matches macOS");
     var otiProbe=OtiBridge.Probe();

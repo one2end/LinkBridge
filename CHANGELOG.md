@@ -2,6 +2,23 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [2.1.0] - 2026-12-27（使用中光标卡边缘修复 / 按键映射与录制重做）
+
+### 修复
+- **使用中卡在对端边缘/光标不出现**：`pmset` 日志表明，连接期间仅持有 `PreventUserIdleSystemSleep` 时 Mac 仍会进入 Dark Wake / Maintenance Sleep；每次睡眠导致 USB 对端口重置，Windows 生成新的 `active` 但键盘/鼠标/光标状态残留，于是“键盘能过、鼠标卡边”，反向控制一次后又恢复。现在 Mac 连接期间同时持有系统与显示器空闲睡眠断言（`PreventUserIdleDisplaySleep`），阻止 Dark Wake 和维护睡眠；2026-12-27 16:32–17:18 连续 46 分钟 `pmset` 无 `Entering Sleep` / `DarkWake` / `Wake from`，仅 Windows 重启造成断言重建。屏幕会保持常亮，合盖/手动睡眠仍会断开。
+- **按键脚本消息丢失**：按键页脚本独立于主脚本，原先调用不存在的全局 `send()`，导致录制、方案切换、添加/删除规则、导入/导出和打开编辑器都没有反应；现在该脚本自带 WebView postMessage 发送函数。
+- **源键录制无反馈**：录制源键的捕获消息同时包含 `code` 和 `mods`，旧处理先检查 `mods`，把最终的 keydown 误当成实时修饰键更新，源键一直停在“正在录制”；改为优先处理 `code`。录制现在接受注入输入（屏幕键盘/辅助功能/自动化），并在释放按键后结束；F9 仍拒绝。
+
+### 重做
+- **Windows 按键页**：按键板可视化显示 Windows 修饰键 → Mac 收到的键，Windows 习惯 / Mac 原生两种方案高亮；保留 Finder 前台 Delete → 废纸篓开关。自定义规则列表改为键帽形式，可单击载入修改、删除、导入/导出和恢复默认；删除网络面板的旧「编辑快捷键…」WinForms 入口（旧对话框仅保留给内部测试/旧面板）。
+- **录制交互**：Windows 原按键录制完整组合键；Mac 目标用 Command/Option/Shift/Control 按钮选择修饰键，再录制目标主键；预览实时显示 `Windows 键帽 → Mac 键帽`。录制开始时自动收回跨屏控制。F9 保留，不可映射。
+- **Mac 按键页**：仍为只读说明，更新文案提示自定义规则和录制在 Windows 面板；保留 Control→Win 开关与默认映射列表。Mac→Windows 的自定义录制不在本版范围。
+
+### 验证
+- Windows：`Build.cmd` 56 OK + `REVERSE INPUT TESTS PASSED`（新增「按键页可视化按键板和录制器」嵌入检查）；`KEYREC` trace 验证源键捕获、目标键捕获、规则添加 852→848、方案切换 nativeMode=True/False，测试规则随后删除并把 `keys.txt` 恢复为 `0/1`。
+- macOS：`shortcuts` 通过 + `PASS reverse input: 723 checks, 0 failures`（加入系统/屏幕断言获取与释放检查）；连接期间 46 分钟无睡眠/DarkWake；Mac 2.1.0 已部署 `/Applications`（固定证书，系统/屏幕断言均在线），实体键盘录制与长时间实体鼠标复测待用户确认。
+- 版本 2.1.0；两端都更新。
+
 ## [2.0.2] - 2026-12-27（空闲后首次控制鼠标不过去 / 设备页去重）
 
 ### 修复

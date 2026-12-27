@@ -1,9 +1,10 @@
-# LinkBridge 2.0.2
+# LinkBridge 2.1.0
 
 通过 USB 对拷线在 Windows 与 macOS 之间、以及两台 Windows 之间共享键鼠、剪贴板和文件。仅连接可信设备。
 
 [下载最新版本](https://github.com/one2end/LinkBridge/releases/latest) · [迭代计划](docs/迭代计划.md) · [发布流程](docs/发布流程.md) · [验收与验证记录](docs/验收与验证记录.md) · [更新日志](CHANGELOG.md)
 
+**2.1.0 更新（使用中光标卡边缘修复 + 按键映射与录制重做）**：(1) 使用中偶发卡在对端边缘、光标不出现：`pmset` 证明 Mac 在只持有系统空闲睡眠断言时仍会进入 Dark Wake / Maintenance Sleep，USB 重置后留下键鼠/光标状态。现在连接期间同时持有 `PreventUserIdleSystemSleep` 与 `PreventUserIdleDisplaySleep`，阻止维护睡眠与 Dark Wake（实测连接持续 45 分钟无 Entering Sleep / DarkWake）；显示器会保持常亮，合盖或手动睡眠仍会断开。(2) Windows「按键」页重做：可视化按键板（Windows 修饰键 → Mac 目标，Windows 习惯 / Mac 原生方案高亮）、自定义规则键帽列表、源键完整组合键录制、Mac 目标主键 + Mac 修饰键按钮录制、预览/载入/删除/导入导出/恢复默认；修复按键脚本未正确发送消息导致录制、切换、添加、删除、导入导出均无反应，以及源键捕获被误当成实时修饰键的问题。录制时会暂时收回跨屏控制。Mac「按键」页保持只读展示（录制/自定义规则在 Windows 的按键页）。两端都更新到 2.1.0。
 **2.0.2 修复（空闲后首次键鼠控制 + 设备页去重）**：(1) 空闲一段时间后第一次控制对端时键盘已过去但鼠标不过去：Mac 在进入 Windows→Mac 前向控制、屏幕唤醒以及长时间无输入后的第一个事件时，会显式恢复鼠标与光标的关联（并配平自己的隐藏计数）；Windows 在每次进入控制前重新安装低级键鼠钩子，避免空闲后仅鼠标钩子失效、键盘仍正常。诊断日志新增 `LB_CURSOR_ENSURE`、`LB_CURSOR_IDLE_RECOVER`、`LB_FWD_M` 和 Windows `input hooks refreshed` / `fwd M tx`。(2) 两端设备页去重：保留高亮状态图标按钮，移除重复的文本/文件剪贴板、边缘进入、允许对端控制、共享访问、反转滚轮和快捷键映射行；Windows 仅保留「键鼠控制」状态和「鼠标速度」两行。Mac「操作提示」移到「更多」菜单，More 中不再重复 Control→Win 快捷键项（「按键」页保留）。两端都更新到 2.0.2。
 **2.0.1 更新（Windows → Mac 按键补齐）**：Windows 键盘的数字小键盘（0–9、乘/加/减/除、小数点/分隔符）、`Insert`、`Print Screen`、`Num Lock` 现在能正常映射到 Mac（数字小键盘、Help、F13、Clear）；此前这些键会被静默丢弃。小键盘 Enter 仍与主 Enter 同为 `Return`（协议未携带扩展键标志）。本版同时包含 2.0.0 的稳定性与页签快捷键改动；两端都更新到 2.0.1。
 **2.0.0 更新（稳定版收口）**：在 1.8.0 的 Mac 断连修复之上，Windows 端在 USB 会话期间也同样阻止空闲系统睡眠（显示器仍可休眠，手动睡眠仍会断开），避免任一端自动睡眠导致对拷线断电重连；两端新增页签键盘快捷键（Windows `Ctrl+1/2/3/4`、Mac `⌘1/2/3/4` 切换设备 / 文件 / 按键 / 诊断；键鼠控制对方或被控制时自动停用，避免抢占远端按键）。本版包含 1.8.0 的 Mac 空闲睡眠修复、心跳移出主线程、USB 瞬断容忍、对端待授权引导和项目清理；两端都更新到 2.0.0。
@@ -132,7 +133,7 @@ Windows 在键鼠设置里选择 Mac 方向。文件列表 F5 刷新，Backspace
 
 ## 连接期间的系统睡眠
 
-Mac 端在 USB 接口打开期间会申请系统空闲睡眠断言，Windows 端在 USB 会话期间也会阻止空闲系统睡眠，避免任一端自动睡眠导致对拷线断电、反复重连；显示器仍可正常休眠，合盖或手动睡眠仍会断开，退出 LinkBridge / 断开线缆后恢复正常睡眠。
+Mac 端在 USB 接口打开期间同时申请系统空闲睡眠和显示器空闲睡眠断言（`PreventUserIdleSystemSleep` + `PreventUserIdleDisplaySleep`），Windows 端在 USB 会话期间也会阻止空闲系统睡眠。这样 Mac 不会在显示器休眠后进入 Dark Wake / Maintenance Sleep，避免 USB 重置和后续键鼠/光标状态残留；代价是连接期间 Mac 屏幕保持常亮。合盖或手动睡眠仍会断开，退出 LinkBridge / 断开线缆后恢复正常睡眠。
 
 ## 持续迭代
 

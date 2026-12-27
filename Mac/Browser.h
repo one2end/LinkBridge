@@ -298,8 +298,8 @@ static NSString *lbDiagnosticsBody(void){
   int side=atomic_load(&reverseWindowsSide);
   NSString *sideText=(side>=0&&side<4)?@[@"右侧",@"左侧",@"上方",@"下方"][side]:@"未同步";
   return [NSString stringWithFormat:
-   @"%@ · 监听%@ · 空闲睡眠%@ · Mac 在 Windows %@\n辅助功能 %@ · 输入监控 %@\n反向进入 %lu · 退出 %lu · 确认超时 %lu · 监听停用 %lu · 队列溢出 %lu\n待发送 %u · 定位失败 %lu · 未映射按键 %lu\nWindows 滚轮 收到 %u · 投递 %u · 直送 %u · 回环 %u · %@\n最近中断 %@",
-   owner,tapOK?@"正常":@"未启动",lbSleepAssertion?@"已阻止":@"允许",sideText,AXIsProcessTrusted()?@"已授权":@"未授权",CGPreflightListenEventAccess()?@"已授权":@"未授权",
+   @"%@ · 监听%@ · 系统/屏幕睡眠%@ · Mac 在 Windows %@\n辅助功能 %@ · 输入监控 %@\n反向进入 %lu · 退出 %lu · 确认超时 %lu · 监听停用 %lu · 队列溢出 %lu\n待发送 %u · 定位失败 %lu · 未映射按键 %lu\nWindows 滚轮 收到 %u · 投递 %u · 直送 %u · 回环 %u · %@\n最近中断 %@",
+   owner,tapOK?@"正常":@"未启动",(lbSleepAssertion&&lbDisplayAssertion)?@"已阻止":@"允许",sideText,AXIsProcessTrusted()?@"已授权":@"未授权",CGPreflightListenEventAccess()?@"已授权":@"未授权",
    reverseStats.entries,reverseStats.exits,reverseStats.ackTimeouts,reverseStats.tapDisabled,reverseStats.overflows,
    (unsigned)pendingInput.count,reverseStats.warpFailures,reverseStats.unmappedKeys,
    atomic_load(&wheelReceived),atomic_load(&wheelPosted),atomic_load(&wheelDirectCount),atomic_load(&reverseStats.wheelLoopback),
@@ -423,7 +423,7 @@ static void lbBuildDevicePage(NSView *p,NSView *v){
  atomic_store(&fileEnabled,lbFileClip);
  BOOL quiet=[NSUserDefaults.standardUserDefaults boolForKey:@"quiet"];
  lbShowTips=!quiet;
- lbWrap(p,@"共享目录在「文件」页设置；滚轮方向、操作提示可在「更多」菜单调整；连接时阻止 Mac 空闲睡眠。",NSMakeRect(30,150,614,34),10.5,NSFontWeightRegular,lbFaint());
+ lbWrap(p,@"共享目录在「文件」页设置；滚轮方向、操作提示可在「更多」菜单调整；连接时保持 Mac 系统与屏幕唤醒，手动睡眠或合盖仍会断开。",NSMakeRect(30,150,614,34),10.5,NSFontWeightRegular,lbFaint());
 
  lbCard(p,NSMakeRect(16,14,642,78));
  lbText(p,@"直连提示",NSMakeRect(30,70,120,16),11.5,NSFontWeightMedium,lbMuted());
@@ -491,7 +491,7 @@ static void lbBuildKeysPage(NSView *p,NSView *v){
   @"⌥ Option → Alt    ⇧ Shift → Shift",
   @"方向键 / 功能键 / 数字小键盘 → 对应 Windows 键",
   @"Caps Lock → Caps Lock（按本机 KeyFlow 规则）",
-  @"左 / 右 Control → 左 / 右 Windows 键"];
+  @"Control：由上方开关决定发送 Ctrl 或 Windows 键"];
  CGFloat y=484;
  for(NSString *row in macRows){
   lbText(p,row,NSMakeRect(30,y,614,18),12,NSFontWeightRegular,lbInk2());
@@ -502,7 +502,7 @@ static void lbBuildKeysPage(NSView *p,NSView *v){
 
  lbCard(p,NSMakeRect(16,14,642,304));
  lbText(p,@"Windows 键盘 → Mac",NSMakeRect(30,298,300,16),11.5,NSFontWeightMedium,lbMuted());
- lbText(p,@"由 Windows 的「按键」页统一配置",NSMakeRect(30,278,614,18),11.5,NSFontWeightRegular,lbMuted());
+ lbText(p,@"在 Windows 的「按键」页可视化查看 / 录制",NSMakeRect(30,278,614,18),11.5,NSFontWeightRegular,lbMuted());
  NSArray<NSString*> *winRows=@[@"默认：Ctrl → ⌘，Win → ⌃，Alt → ⌥",
   @"Mac 原生模式：Ctrl → ⌃，Win → ⌘，Alt → ⌥",
   @"内置：Ctrl+C/V/X/A/S/Z/F → ⌘ 对应键；Ctrl+Y → ⇧⌘Z",
@@ -515,7 +515,7 @@ static void lbBuildKeysPage(NSView *p,NSView *v){
   lbHairline(p,NSMakeRect(30,y-8,614,1));
   y-=30;
  }
- lbText(p,@"在 Windows 面板的「按键」页修改；F9 两端都保留为控制切换键。",NSMakeRect(30,34,614,16),10.5,NSFontWeightRegular,lbFaint());
+ lbText(p,@"Windows 端可可视化查看 / 录制；Mac 端此页只读。F9 两端都保留。",NSMakeRect(30,34,614,16),10.5,NSFontWeightRegular,lbFaint());
 }
 
 static void lbBuildDiagPage(NSView *p,NSView *v){

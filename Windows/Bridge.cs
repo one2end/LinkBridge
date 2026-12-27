@@ -48,6 +48,9 @@ partial class Bridge:Form {
  long edgeBlockedUntil;
  int forwardEpoch;
  int forwardMSamples;
+ bool keyRecording,keyRecCaptured;
+ int keyRecStartedTick;
+ readonly HashSet<int> keyRecDown=new HashSet<int>();
  static Rectangle InputScreen(){return Screen.PrimaryScreen.Bounds;}
  static long InputStamp(){return System.Diagnostics.Stopwatch.GetTimestamp();}
  void BlockEdge(){
@@ -603,8 +606,33 @@ partial class Bridge:Form {
   if(om!=IntPtr.Zero)UnhookWindowsHookEx(om);
   Trace("input hooks refreshed");
  }
+ static bool KeyRecModifier(int vk){
+  return vk==16||vk==17||vk==18||vk==91||vk==92||vk==160||vk==161||vk==162||vk==163||vk==164||vk==165;
+ }
+ int KeyRecMods(){
+  int mods=0;
+  if(keyRecDown.Contains(17)||keyRecDown.Contains(162)||keyRecDown.Contains(163))mods|=1;
+  if(keyRecDown.Contains(18)||keyRecDown.Contains(164)||keyRecDown.Contains(165))mods|=2;
+  if(keyRecDown.Contains(16)||keyRecDown.Contains(160)||keyRecDown.Contains(161))mods|=4;
+  if(keyRecDown.Contains(91)||keyRecDown.Contains(92))mods|=8;
+  return mods;
+ }
+ void StopKeyRecording(string why){
+  if(!keyRecording)return;
+  keyRecording=false;keyRecCaptured=false;keyRecDown.Clear();
+  Trace("KEYREC stop "+why);
+ }
+ void StartKeyRecording(string mode){
+  if(keyRecording)StopKeyRecording("restart");
+  if(active)Release();
+  if(reverseControl)ReverseAbort(true);
+  RefreshInputHooks();
+  keyRecDown.Clear();keyRecCaptured=false;keyRecStartedTick=Environment.TickCount;keyRecording=true;
+  Trace("KEYREC start mode="+mode);
+  WebPost("__keyRec",new Dictionary<string,object>{{"started",true}});
+ }
  void EnterMac(){
-  if(!ready||active||reverseControl||stop||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return;
+  if(keyRecording||!ready||active||reverseControl||stop||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return;
   if(role.Phase==LinkPhase.Requesting)return; // cursor on an edge must not re-request every tick
   if(!permitted){Note("对端未授权远程控制");return;}
   // A low-level hook can be dropped silently after the session has been
@@ -629,6 +657,27 @@ partial class Bridge:Form {
  }
  IntPtr KeyEvent(int c,IntPtr m,IntPtr d){
   if(c>=0){
+   if(keyRecording){
+    int rvk=Marshal.ReadInt32(d),rflags=Marshal.ReadInt32(d,8);
+    { // While recording, accept injected input too (on-screen keyboards, accessibility tools, automation).
+     bool rdown=(rflags&128)==0;
+     if(rdown){
+      if(rvk==27){StopKeyRecording("esc");WebPost("__keyRec",new Dictionary<string,object>{{"cancel",true}});return (IntPtr)1;}
+      if(!keyRecDown.Add(rvk))return (IntPtr)1;
+      if(KeyRecModifier(rvk)){WebPost("__keyRec",new Dictionary<string,object>{{"mods",KeyRecMods()}});return (IntPtr)1;}
+      if(!keyRecCaptured){
+       int rmods=KeyRecMods();keyRecCaptured=true;Trace("KEYREC capture vk="+rvk+" mods="+rmods);
+       WebPost("__keyRec",new Dictionary<string,object>{{"code",rvk|(rmods<<8)},{"vk",rvk},{"mods",rmods}});
+      }
+      return (IntPtr)1;
+     }
+     if(keyRecDown.Remove(rvk)){
+      if(keyRecCaptured&&keyRecDown.Count==0)StopKeyRecording("released");
+      else if(!keyRecCaptured)WebPost("__keyRec",new Dictionary<string,object>{{"mods",KeyRecMods()}});
+      return (IntPtr)1;
+     }
+    }
+   }
    if(reverseControl){
     int vk=Marshal.ReadInt32(d),flags=Marshal.ReadInt32(d,8);
     if((flags&16)!=0)return CallNextHookEx(IntPtr.Zero,c,m,d); // LLKHF_INJECTED: ignore our own injection
@@ -650,7 +699,7 @@ partial class Bridge:Form {
  void CheckEdge(){
   Point p;
   if(active){if(!stop&&!ForwardCursorSafe()&&!ParkForwardCursor())LoseForwardCapture("tick");return;}
-  if(!EdgeAllowed()||reverseControl||stop||!ready||!permitted||!edge.Checked||!GetCursorPos(out p)){lastSample=null;return;}
+  if(keyRecording||!EdgeAllowed()||reverseControl||stop||!ready||!permitted||!edge.Checked||!GetCursorPos(out p)){lastSample=null;return;}
   Point? previous=lastSample;lastSample=p;
   if(!previous.HasValue||previous.Value==p||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return;
   Rectangle r=Screen.PrimaryScreen.Bounds;
@@ -671,7 +720,7 @@ partial class Bridge:Form {
     ReverseAbort(true); // local mouse input takes back (z) and is then allowed through
     return CallNextHookEx(IntPtr.Zero,c,m,d);
    }
-   if(!active&&ready&&permitted&&edge.Checked&&msg==512&&EdgeAllowed()){
+   if(!keyRecording&&!active&&ready&&permitted&&edge.Checked&&msg==512&&EdgeAllowed()){
     Rectangle r=Screen.PrimaryScreen.Bounds;
     bool hit=side==0?x>=r.Right-1:side==1?x<=r.Left:side==2?y<=r.Top:y>=r.Bottom-1;
     bool along=EdgeOverlapContains(new Point(x,y),r);
@@ -707,6 +756,7 @@ partial class Bridge:Form {
  }
  protected override void WndProc(ref Message m){
   if(m.Msg==786){
+   if(keyRecording)return;
    int f9Age=unchecked(Environment.TickCount-reverseF9Tick);
    if(f9Age>=0&&f9Age<500)return; // F9 already consumed by the low-level hook for reverse control
    if(reverseControl){ReverseAbort(true);return;}
@@ -728,6 +778,9 @@ partial class Bridge:Form {
  }
   void TickUI(){
   if(stop)return;
+  if(keyRecording&&unchecked(Environment.TickCount-keyRecStartedTick)>60000){
+   StopKeyRecording("timeout");WebPost("__keyRec",new Dictionary<string,object>{{"cancel",true}});
+  }
   if(cableOpen&&(DateTime.UtcNow-lastTickTrace).TotalSeconds>=1){lastTickTrace=DateTime.UtcNow;Trace("tick online="+online+" ready="+ready+" permitted="+permitted+" edge="+edge.Checked+" peer="+peer+" nonce="+nonce+" active="+active);}
   long stamp=System.Diagnostics.Stopwatch.GetTimestamp();
   if(!recovering&&!tips.Checked&&stamp>=noticeUntil)info.Visible=false;

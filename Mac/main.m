@@ -29,6 +29,7 @@ static dispatch_semaphore_t retrySignal;
 static dispatch_source_t lbHeartbeatTimer;
 static id lbActivity;
 static IOPMAssertionID lbSleepAssertion;
+static IOPMAssertionID lbDisplayAssertion;
 static BOOL recovering;
 static NSString *lastFault;
 static double criticalUntil;
@@ -54,8 +55,12 @@ static BOOL lbPref(NSString *key,BOOL fallback){
 }
 // A USB session must survive the Mac's idle-sleep timer: sleep powers down
 // the OTi bridge, resets both endpoints and causes a reconnect every wake.
-// Hold a user-idle system-sleep assertion only while the cable is open; the
-// display may still sleep, and normal sleep resumes when the app disconnects.
+// A user-idle system assertion has no effect once macOS enters Dark Wake (it
+// may return to Maintenance Sleep even while asserted), so also keep the
+// display from idling. That prevents the dark-wake -> USB reset -> assertion
+// release -> sleep loop seen with the display allowed to sleep. Both
+// assertions are held only while the cable is open; lid close and manual
+// sleep still disconnect, and the display sleeps normally after disconnect.
 static void lbKeepAwake(BOOL on){
  if(on){
   if(!lbSleepAssertion){
@@ -63,11 +68,24 @@ static void lbKeepAwake(BOOL on){
       kIOPMAssertionLevelOn,CFSTR("LinkBridge USB session"),&lbSleepAssertion);
    if(r!=kIOReturnSuccess){lbSleepAssertion=0;fprintf(stderr,"LB_SLEEP_ASSERT_FAIL %d\n",r);}
    else fprintf(stderr,"LB_SLEEP_ASSERT on\n");
-   fflush(stderr);
   }
- }else if(lbSleepAssertion){
-  IOPMAssertionRelease(lbSleepAssertion);lbSleepAssertion=0;
-  fprintf(stderr,"LB_SLEEP_ASSERT off\n");fflush(stderr);
+  if(!lbDisplayAssertion){
+   IOReturn r=IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep,
+      kIOPMAssertionLevelOn,CFSTR("LinkBridge USB session (display)"),&lbDisplayAssertion);
+   if(r!=kIOReturnSuccess){lbDisplayAssertion=0;fprintf(stderr,"LB_DISPLAY_ASSERT_FAIL %d\n",r);}
+   else fprintf(stderr,"LB_DISPLAY_ASSERT on\n");
+  }
+  fflush(stderr);
+ }else{
+  if(lbDisplayAssertion){
+   IOPMAssertionRelease(lbDisplayAssertion);lbDisplayAssertion=0;
+   fprintf(stderr,"LB_DISPLAY_ASSERT off\n");
+  }
+  if(lbSleepAssertion){
+   IOPMAssertionRelease(lbSleepAssertion);lbSleepAssertion=0;
+   fprintf(stderr,"LB_SLEEP_ASSERT off\n");
+  }
+  fflush(stderr);
  }
 }
 static void notice(NSString *s,BOOL critical){

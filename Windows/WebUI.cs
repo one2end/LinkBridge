@@ -378,6 +378,12 @@ partial class Bridge {
       });
       break;
     }
+    case "keyRecord": {
+      var kr=v as Dictionary<string,object>;bool on=kr!=null&&kr.ContainsKey("on")&&Convert.ToBoolean(kr["on"]);
+      string mode=kr!=null&&kr.ContainsKey("mode")?(kr["mode"] as string):"";
+      UI(delegate{if(on)StartKeyRecording(mode);else StopKeyRecording("ui");});
+      break;
+    }
     case "keymapDel": {
       var kd=v as Dictionary<string,object>;int code=0;
       if(kd!=null&&kd.ContainsKey("code"))code=Convert.ToInt32(kd["code"]);
@@ -394,6 +400,36 @@ partial class Bridge {
       UI(delegate{ bindings[src]=dst; SaveKeymapFile(); Trace("WEB keymap add "+src+"->"+dst); WebPush(); });
       break;
     }
+    case "keymapImport": UI(delegate{
+      if(keyRecording)StopKeyRecording("import");
+      using(var dlg=new OpenFileDialog(){Filter="LinkBridge 快捷键 (*.txt)|*.txt|所有文件 (*.*)|*.*"}){
+       if(dlg.ShowDialog(this)!=DialogResult.OK)return;
+       try{
+        string[] lines=File.ReadAllLines(dlg.FileName);
+        var imported=new Dictionary<int,int>();bool n=false,d=true;
+        if(lines.Length>0)n=lines[0].Trim()=="1";if(lines.Length>1)d=lines[1].Trim()=="1";
+        for(int i=2;i<lines.Length;i++){
+         var p=lines[i].Trim().Split(' ');
+         if(p.Length!=2)continue;
+         int a,b;if(!int.TryParse(p[0],out a)||!int.TryParse(p[1],out b))continue;
+         if((a&255)==0x78||(b&255)==0x78)continue;
+         imported[a]=b;
+        }
+        nativeMode=n;trash=d;bindings.Clear();foreach(var pair in imported)bindings[pair.Key]=pair.Value;
+        SaveKeymapFile();Trace("WEB keymap imported "+bindings.Count);WebPush();WebToast("已导入 "+bindings.Count+" 条自定义规则");
+       }catch(Exception ex){Trace("keymap import failed: "+ex.Message);WebToast("导入失败："+ex.Message);}
+      }
+    }); break;
+    case "keymapExport": UI(delegate{
+      using(var dlg=new SaveFileDialog(){Filter="LinkBridge 快捷键 (*.txt)|*.txt",FileName="linkbridge-keys.txt"}){
+       if(dlg.ShowDialog(this)!=DialogResult.OK)return;
+       try{
+        var lines=new List<string>{nativeMode?"1":"0",trash?"1":"0"};
+        foreach(var pair in bindings)lines.Add(pair.Key+" "+pair.Value);
+        File.WriteAllLines(dlg.FileName,lines.ToArray());Trace("WEB keymap exported "+bindings.Count);WebToast("已导出 "+bindings.Count+" 条自定义规则");
+       }catch(Exception ex){Trace("keymap export failed: "+ex.Message);WebToast("导出失败："+ex.Message);}
+      }
+    }); break;
     case "gain": {
       int delta=Convert.ToInt32(v);
       UI(delegate{int n=(int)gain.Value+delta;if(n>=25&&n<=300)gain.Value=n;WebPush();});
@@ -596,7 +632,7 @@ partial class Bridge {
   try{
    var keys=new List<int>(bindings.Keys);
    keys.Sort(delegate(int a,int b){return Chord(a,false).CompareTo(Chord(b,false));});
-   foreach(int k in keys)list.Add(new Dictionary<string,object>{{"src",Chord(k,false)},{"dst",Chord(bindings[k],true)},{"code",k}});
+   foreach(int k in keys)list.Add(new Dictionary<string,object>{{"src",Chord(k,false)},{"dst",Chord(bindings[k],true)},{"code",k},{"srcCode",k},{"dstCode",bindings[k]}});
   }catch{}
   return list;
  }
