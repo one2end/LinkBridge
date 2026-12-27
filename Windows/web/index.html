@@ -83,10 +83,10 @@ svg{display:block}
 .grid-device{grid-template-areas:"topo" "caps" "xfer"}
 .grid-device.guiding{grid-template-areas:"guide" "topo" "caps" "xfer"}
 .grid-files{grid-template-areas:"share" "queue" "files"}
-.grid-diag{grid-template-areas:"hero" "tools" "software" "guide" "adv"}
+.grid-diag{grid-template-areas:"hero" "tools" "timeline" "software" "guide" "adv"}
 .topo-card{grid-area:topo}.guidecard{grid-area:guide}.caps{grid-area:caps;align-self:start}.xfer{grid-area:xfer}
 .sharecard{grid-area:share}.queuecard{grid-area:queue}.filescard{grid-area:files}
-.diag-hero-card{grid-area:hero}.diag-tools{grid-area:tools}.diag-software{grid-area:software}.diag-guide{grid-area:guide}.adv{grid-area:adv}
+.diag-hero-card{grid-area:hero}.diag-tools{grid-area:tools}.diag-timeline{grid-area:timeline}.diag-software{grid-area:software}.diag-guide{grid-area:guide}.adv{grid-area:adv}
 @media (min-width:700px){
   .grid-device{grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);grid-template-areas:"topo caps" "xfer caps"}
   .grid-device.guiding{grid-template-areas:"guide guide" "topo caps" "xfer caps"}
@@ -94,7 +94,7 @@ svg{display:block}
 }
 @media (min-width:640px){
   .grid-files{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"share queue" "files queue"}
-  .grid-diag{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero tools" "hero software" "hero guide" "adv adv"}
+  .grid-diag{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero tools" "hero timeline" "hero software" "hero guide" "adv adv"}
 }
 
 .card{
@@ -373,6 +373,17 @@ details.adv[open] .chev{transform:rotate(180deg)}
 .stico[data-tone="good"]{color:var(--ok);background:var(--ok-soft)}
 .stico[data-tone="off"]{color:var(--muted)}
 .stico:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* 1.6.2 event timeline (readable state changes without opening logs) */
+.tl{list-style:none;margin:6px 0 0;display:grid;gap:4px;max-height:148px;overflow-y:auto}
+.tl__item{display:flex;gap:8px;font-size:11px;line-height:1.5;color:var(--ink-2);min-width:0}
+.tl__item time{color:var(--muted);font-family:var(--mono);font-size:10px;flex:none;padding-top:1px}
+.tl__item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl__item[data-tone="good"] span{color:var(--ok)}
+.tl__item[data-tone="warn"] span{color:var(--warn)}
+.tl__item[data-tone="danger"] span{color:var(--danger)}
+.tl__item[data-tone="accent"] span{color:var(--violet)}
+.tl__empty{color:var(--faint);font-size:11px;list-style:none}
 </style>
 </head>
 <body>
@@ -382,7 +393,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.6.1</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.6.2</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -617,6 +628,10 @@ details.adv[open] .chev{transform:rotate(180deg)}
             <button class="btn" id="openInboxBtn">打开收件箱</button>
           </div>
           <div class="diag-fault" id="diagFault">本次运行暂无中断</div>
+        </div>
+        <div class="card diag-timeline">
+          <div class="cardhead"><span class="cap">事件时间线</span><span class="subnote" id="tlMeta">本次运行</span></div>
+          <ul class="tl" id="tlList"><li class="tl__empty">暂无事件</li></ul>
         </div>
 
         <div class="card diag-software" id="softwareCard">
@@ -1239,6 +1254,55 @@ details.adv[open] .chev{transform:rotate(180deg)}
   var mo=new MutationObserver(sync);
   document.querySelectorAll('.switch').forEach(function(s){mo.observe(s,{attributes:true,attributeFilter:['class','aria-checked']});});
   setInterval(sync,600); sync();
+})();
+</script>
+
+<script>
+/* 1.6.2: wrap __state to keep a small readable event timeline on the diag page */
+(function(){
+ var list=document.getElementById('tlList'); if(!list||typeof window.__state!=='function') return;
+ var prev=null,events=[];
+ function render(){
+  list.innerHTML='';
+  if(!events.length){var e0=document.createElement('li');e0.className='tl__empty';e0.textContent='暂无事件';list.appendChild(e0);return;}
+  events.forEach(function(e){
+   var li=document.createElement('li');li.className='tl__item';li.setAttribute('data-tone',e.tone);
+   var tm=document.createElement('time');var d=e.t;
+   tm.textContent=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
+   var sp=document.createElement('span');sp.textContent=e.text;sp.title=e.text;
+   li.appendChild(tm);li.appendChild(sp);list.appendChild(li);
+  });
+ }
+ function push(text,tone){
+  events.unshift({t:new Date(),text:text,tone:tone||'info'});
+  if(events.length>12)events.pop();render();
+ }
+ var raw=window.__state;
+ window.__state=function(s){
+  try{
+   if(prev){
+    if(s.online&&!prev.online)push('对拷线已连接','good');
+    if(!s.online&&prev.online)push('对拷线已断开','warn');
+    if(s.recovering&&!prev.recovering)push('连接中断，正在自动重连','warn');
+    if(s.ready&&!prev.ready)push('双通道就绪 · 可开始控制','good');
+    if(!s.ready&&prev.ready&&!s.recovering)push('连接已断开','danger');
+    if(s.selfActive&&!prev.selfActive)push('本机已接管对端键鼠','good');
+    if(!s.selfActive&&prev.selfActive)push('本机已释放对端键鼠','info');
+    if(s.peerActive&&!prev.peerActive)push('对端正在控制本机','accent');
+    if(!s.peerActive&&prev.peerActive)push('对端已释放控制','info');
+    if(s.fault&&prev.fault&&s.fault!==prev.fault&&s.fault!=='本次运行暂无中断')push(String(s.fault),'danger');
+   }else{
+    push('面板已加载','info');
+    if(s.online)push('对拷线已连接','good');
+    if(s.ready)push('双通道就绪 · 可开始控制','good');
+    if(s.selfActive)push('本机已接管对端键鼠','good');
+    if(s.peerActive)push('对端正在控制本机','accent');
+   }
+   prev=s;
+  }catch(e){}
+  return raw.apply(this,arguments);
+ };
+ render();
 })();
 </script>
 </body>
