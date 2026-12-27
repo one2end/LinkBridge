@@ -385,6 +385,15 @@ partial class Bridge {
       break;
     }
     case "keymapReset": UI(delegate{ if(bindings.Count>0){bindings.Clear();SaveKeymapFile();Trace("WEB keymap reset");} WebPush(); }); break;
+    case "keymapAdd": {
+      var ka=v as Dictionary<string,object>;int src=0,dst=0;
+      if(ka!=null){ if(ka.ContainsKey("src"))src=Convert.ToInt32(ka["src"]); if(ka.ContainsKey("dst"))dst=Convert.ToInt32(ka["dst"]); }
+      if((src&255)==0||(dst&255)==0)break;
+      // F9 (0x78) is reserved for switching control and cannot be remapped.
+      if((src&255)==0x78||(dst&255)==0x78){Trace("WEB keymap add rejected F9");break;}
+      UI(delegate{ bindings[src]=dst; SaveKeymapFile(); Trace("WEB keymap add "+src+"->"+dst); WebPush(); });
+      break;
+    }
     case "gain": {
       int delta=Convert.ToInt32(v);
       UI(delegate{int n=(int)gain.Value+delta;if(n>=25&&n<=300)gain.Value=n;WebPush();});

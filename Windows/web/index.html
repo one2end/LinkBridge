@@ -478,6 +478,16 @@ details.adv[open] .chev{transform:rotate(180deg)}
 .kdel{margin-left:auto;flex:none;color:var(--faint);font-size:10px;line-height:1;padding:4px 5px;border-radius:6px}
 .kdel:hover{color:var(--danger);background:var(--danger-soft)}
 #page-key .cardhead .ghostbtn{height:24px;padding:0 8px;font-size:10.5px;margin-left:auto}
+
+/* 1.6.6 in-web rule recorder */
+.kmods{gap:12px;color:var(--ink-2);font-size:11px}
+.kmods label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+.kmods input{accent-color:var(--accent);width:12px;height:12px;margin:0}
+.krec{font-family:var(--mono);font-size:10.5px;color:var(--muted);min-width:44px;text-align:right}
+.krec[data-on]{color:var(--accent-2)}
+#page-key .crow .ghostbtn{height:24px;padding:0 10px;font-size:10.5px}
+#page-key .crow .btn{height:28px;padding:0 14px;font-size:11px}
+#keyAddMsg{margin-left:8px}
 </style>
 </head>
 <body>
@@ -487,7 +497,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.6.5</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.6.6</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -674,6 +684,16 @@ details.adv[open] .chev{transform:rotate(180deg)}
         <div class="card">
           <div class="cardhead"><span class="cap">自定义规则</span><span class="subnote">源 → 目标</span><button class="ghostbtn" id="keyResetBtn" title="清空全部自定义规则">恢复全部默认</button></div>
           <ul class="klist" id="keyRows"><li class="kempty">内置方案生效中 · 尚无自定义规则</li></ul>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="cap">添加 / 覆盖规则</span><span class="subnote" id="keyAddHint">按主键并勾选修饰键</span></div>
+          <div class="rows">
+            <div class="crow"><span class="cl">源（Windows 按键）</span><button type="button" class="ghostbtn" id="keySrcRec">录制</button><span class="cv krec" id="keySrcVal">未录制</span></div>
+            <div class="crow kmods"><label><input type="checkbox" id="keySrcC">Ctrl</label><label><input type="checkbox" id="keySrcA">Alt</label><label><input type="checkbox" id="keySrcS">Shift</label><label><input type="checkbox" id="keySrcW">Win</label></div>
+            <div class="crow"><span class="cl">目标（Mac 发送）</span><button type="button" class="ghostbtn" id="keyDstRec">录制</button><span class="cv krec" id="keyDstVal">未录制</span></div>
+            <div class="crow kmods"><label><input type="checkbox" id="keyDstM">Cmd</label><label><input type="checkbox" id="keyDstO">Option</label><label><input type="checkbox" id="keyDstS">Shift</label><label><input type="checkbox" id="keyDstC">Control</label></div>
+            <div class="crow"><button type="button" class="btn primary" id="keyAddBtn" disabled>添加 / 覆盖</button><span class="cv" id="keyAddMsg"></span></div>
+          </div>
         </div>
         <div class="card">
           <div class="cardhead"><span class="cap">内置转换（Windows 习惯）</span></div>
@@ -1462,6 +1482,49 @@ details.adv[open] .chev{transform:rotate(180deg)}
  var nsw=el('keyNativeSw'); if(nsw)nsw.onclick=function(){send('toggle',{key:'nativeMode',on:!nsw.classList.contains('on')});};
  var tsw=el('keyTrashSw'); if(tsw)tsw.onclick=function(){send('toggle',{key:'trashDefault',on:!tsw.classList.contains('on')});};
  var rst=el('keyResetBtn'); if(rst)rst.onclick=function(){send('keymapReset',null);};
+ (function(){
+  if(!document.getElementById('page-key'))return;
+  var srcCode=0,dstCode=0,recording=null;
+  function keyName(e){
+   var c=e.keyCode;
+   if(c>=65&&c<=90)return String.fromCharCode(c);
+   if(c>=48&&c<=57)return String.fromCharCode(c);
+   if(c>=112&&c<=123)return 'F'+(c-111);
+   var m={32:'Space',13:'Enter',9:'Tab',27:'Esc',8:'Backspace',46:'Delete',45:'Insert',44:'PrintScreen',37:'Left',38:'Up',39:'Right',40:'Down',33:'PgUp',34:'PgDn',35:'End',36:'Home',20:'CapsLock',186:';',187:'=',188:',',189:'-',190:'.',191:'/',192:'`',219:'[',220:'\\',221:']',222:"'"};
+   return m[c]||e.key||('VK'+c);
+  }
+  function isMod(vk){return vk===16||vk===17||vk===18||vk===91||vk===92;}
+  function stopRec(){recording=null;}
+  document.addEventListener('keydown',function(e){
+   if(!recording)return;
+   if(e.keyCode===27){e.preventDefault();e.stopPropagation();stopRec();return;}
+   if(isMod(e.keyCode)){e.preventDefault();e.stopPropagation();return;}
+   e.preventDefault();e.stopPropagation();
+   var name=keyName(e);
+   if(recording==='src'){srcCode=e.keyCode;el('keySrcVal').textContent=name;el('keySrcVal').setAttribute('data-on','');}
+   else{dstCode=e.keyCode;el('keyDstVal').textContent=name;el('keyDstVal').setAttribute('data-on','');}
+   stopRec();refreshAdd();
+  },true);
+  function mods(ids){var v=0;for(var i=0;i<ids.length;i++){var c=el(ids[i]);if(c&&c.checked)v|=(256<<i);}return v;}
+  function refreshAdd(){var b=el('keyAddBtn');if(b)b.disabled=!(srcCode&&dstCode);}
+  var sr=el('keySrcRec'),dr=el('keyDstRec');
+  if(sr)sr.onclick=function(){recording='src';el('keySrcVal').textContent='请按键…';el('keyDstVal').textContent=dstCode?el('keyDstVal').textContent:'未录制';};
+  if(dr)dr.onclick=function(){recording='dst';el('keyDstVal').textContent='请按键…';};
+  ['keySrcC','keySrcA','keySrcS','keySrcW','keyDstM','keyDstO','keyDstS','keyDstC'].forEach(function(id){var c=el(id);if(c)c.onchange=refreshAdd;});
+  var ab=el('keyAddBtn');
+  if(ab)ab.onclick=function(){
+   if(!srcCode||!dstCode)return;
+   var src=srcCode|mods(['keySrcC','keySrcA','keySrcS','keySrcW']);
+   var dst=dstCode|mods(['keyDstM','keyDstO','keyDstS','keyDstC']);
+   send('keymapAdd',{src:src,dst:dst});
+   el('keyAddMsg').textContent='已提交';
+   srcCode=0;dstCode=0;el('keySrcVal').textContent='未录制';el('keyDstVal').textContent='未录制';
+   el('keySrcVal').removeAttribute('data-on');el('keyDstVal').removeAttribute('data-on');
+   ['keySrcC','keySrcA','keySrcS','keySrcW','keyDstM','keyDstO','keyDstS','keyDstC'].forEach(function(id){var c=el(id);if(c)c.checked=false;});
+   refreshAdd();
+   setTimeout(function(){if(el('keyAddMsg'))el('keyAddMsg').textContent='';},1500);
+  };
+ })();
  try{if(window.lastState&&window.renderKeymap)renderKeymap(window.lastState);}catch(e){}
 })();
 </script>
