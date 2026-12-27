@@ -162,8 +162,15 @@ static int keycode(int k){
  if(k>=65&&k<=90)return letters[k-65];
  if(k>=48&&k<=57)return digits[k-48];
  if(k>=112&&k<=123)return function[k-112];
+ // PC keyboards: numeric keypad, Insert, Print Screen and Num Lock were
+ // previously dropped. Keep the left/right modifier distinction untouched.
+ static const int keypad[]={82,83,84,85,86,87,88,89,91,92,67,69,95,78,65,75};
+ if(k>=96&&k<=111)return keypad[k-96];
  switch(k){
  case 20:return 80; // KeyFlow maps Caps Lock to F19 on this Mac
+ case 44:return 105; // Print Screen -> F13
+ case 45:return 114; // Insert -> Help
+ case 12:case 144:return 71; // Clear / Num Lock -> Keypad Clear
  case 8:return 51;case 9:return 48;case 13:return 36;case 27:return 53;case 32:return 49;
  case 33:return 116;case 34:return 121;case 35:return 119;case 36:return 115;
  case 37:return 123;case 38:return 126;case 39:return 124;case 40:return 125;case 46:return 117;

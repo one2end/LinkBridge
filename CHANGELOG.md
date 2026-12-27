@@ -2,6 +2,17 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [2.0.1] - 2026-12-27（Windows → Mac 小键盘 / Insert / Print Screen / Num Lock）
+
+### 修复
+- `Mac/main.m` 的 `keycode()` 新增 PC 键盘映射：`VK_NUMPAD0..9` → Mac 小键盘 0..9；`VK_MULTIPLY/ADD/SEPARATOR/SUBTRACT/DECIMAL/DIVIDE` → 对应 Mac 小键盘符号；`Insert` → Help、`Print Screen` → F13、`Num Lock`/`Clear` → Keypad Clear。此前这些键返回 -1 被静默丢弃。
+- 小键盘 Enter 与主 Enter 仍共享 `Return`（VK 相同，协议未携带扩展键标志），需后续协议版本才能区分。
+
+### 验证
+- macOS：`shortcuts` 新增数字小键盘、运算符、Insert、Print Screen、Num Lock/Clear 映射断言；`PASS reverse input: 723 checks, 0 failures`。
+- Windows：`Build.cmd` 54 OK + `REVERSE INPUT TESTS PASSED`（仅版本号与 Mac 映射变更，回归确认）。
+- 版本 2.0.1；两端都更新。
+
 ## [2.0.0] - 2026-12-27（2.0 稳定版：连接期间两端防睡眠 + 页签快捷键）
 
 ### 新增 / 改动

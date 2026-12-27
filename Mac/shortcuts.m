@@ -201,6 +201,18 @@ int main(void){@autoreleasepool{
  press(20,0);check(80,0);assert(CGEventGetType(captured)==kCGEventKeyUp);
  press(20,1);releaseInput();assert(!keys[80]);control=YES;
  puts("OK KeyFlow F19 chord and disconnect");
+ for(int vk=96;vk<=105;vk++){press(vk,1);check(keycode(vk),0);press(vk,0);}
+ press(106,1);check(67,0);press(106,0);
+ press(107,1);check(69,0);press(107,0);
+ press(108,1);check(95,0);press(108,0);
+ press(109,1);check(78,0);press(109,0);
+ press(110,1);check(65,0);press(110,0);
+ press(111,1);check(75,0);press(111,0);
+ press(44,1);check(105,0);press(44,0);
+ press(45,1);check(114,0);press(45,0);
+ press(144,1);check(71,0);press(144,0);
+ press(12,1);check(71,0);press(12,0);
+ puts("OK Windows print/insert/numpad keys map to Mac keycodes");
  Receiver *receiver=[Receiver new];
  NSMenu *menu=[[NSMenu alloc]initWithTitle:@"Test"];
  menu.autoenablesItems=NO;
