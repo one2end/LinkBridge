@@ -24,6 +24,26 @@ partial class Bridge {
  [DllImport("user32.dll")] static extern void mouse_event(uint dwFlags,uint dx,uint dy,uint dwData,UIntPtr dwExtraInfo);
  [DllImport("user32.dll")] static extern void keybd_event(byte bVk,byte bScan,uint dwFlags,UIntPtr dwExtraInfo);
  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint uCode,uint uMapType);
+ [StructLayout(LayoutKind.Sequential)] struct RevCursorInfo { public int cbSize; public int flags; public IntPtr hCursor; public int x; public int y; }
+ [DllImport("user32.dll")] static extern bool GetCursorInfo(ref RevCursorInfo ci);
+ [DllImport("user32.dll")] static extern int ShowCursor(bool show);
+ bool RevCursorShowing(){
+  RevCursorInfo ci=new RevCursorInfo();ci.cbSize=Marshal.SizeOf(typeof(RevCursorInfo));
+  return !GetCursorInfo(ref ci)||(ci.flags&1)!=0;
+ }
+ // Best-effort safety net for a cursor that another KVM/tool left hidden before
+ // the Mac -> Windows transition.  We normally never call ShowCursor; only do
+ // it when Win32 reports CURSOR_SHOWING is absent at reverse entry.
+ void EnsureReverseCursorVisible(){
+  if(reverseTestWidth>0)return;
+  if(RevCursorShowing()){ Trace("rev cursor ensure showing=True"); return; }
+  int added=0;
+  for(int i=0;i<4;i++){
+   ShowCursor(true);added++;
+   if(RevCursorShowing())break;
+  }
+  Trace("rev cursor ensure added="+added+" showing="+(RevCursorShowing()?"True":"False"));
+ }
 
  // mouse_event flags
  const uint RevAbsolute=0x8000,RevMove=0x0001,RevLeftDown=0x0002,RevLeftUp=0x0004,RevRightDown=0x0008,RevRightUp=0x0010,
@@ -269,6 +289,7 @@ void DispatchReverse(char op,int x,int y,int len){
   reversePosX=Math.Max(0,Math.Min(w-1,px));reversePosY=Math.Max(0,Math.Min(h-1,py));
   reverseControl=true;reverseLastFrame=InputStamp();
   reverseExitArmed=cableLink!="OTi 2213";
+  EnsureReverseCursorVisible();
   ReverseWarp((int)reversePosX,(int)reversePosY);
   Trace("reverse enter side="+s+" macH="+macHeight+" scale="+reverseScale.ToString("0.####",System.Globalization.CultureInfo.InvariantCulture)+" gain="+reverseGainPercent);
   Note("对端正在控制 Windows · F9 或本地键鼠抢回");

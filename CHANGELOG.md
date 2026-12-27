@@ -2,6 +2,24 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [2.1.1] - 2026-12-27（用一会光标不显示：实际可见性兜底 / Oink 并发冲突提示）
+
+### 诊断
+- 2.1.0 后仍偶发“屏幕过去后另一端没有鼠标”，且两个方向都出现过。17:49–18:11 的 `pmset` 日志没有 `Entering Sleep` / `DarkWake`，排除维护睡眠复发。
+- 18:11:04 的 trace 显示 Windows→Mac 控制成功，Mac 收到 `LB_FWD_M` 三帧，但 `LB_CURSOR_ENSURE show=0`；我们内部以为没有隐藏，实际指针仍可能不可见。
+- 检查发现 Mac 上 `Oink.app` 的 `oink-backend` 从 01:35 起运行并持有 “Oink mirroring group devices” 断言，Windows 上也有 `oink.exe`/`oink-service`。退出 Oink 主程序/backend 后，只读监视在之后一次 Windows→Mac 控制中记录到 `CGCursorIsVisible=1`；仍需继续长时复测。两套 KVM/镜像软件同时控制键鼠会争用系统光标隐藏状态，这是目前最可能的并发冲突来源。
+
+### 防御
+- **Mac 实际可见性兜底**：启动、Windows→Mac 控制入口、屏幕唤醒/空闲恢复、退出时读取 `CGCursorIsVisible`；若实际不可见，尝试 `CGDisplayShowCursor` 直至恢复（最多 64 次），并写 `LB_CURSOR_VIS` 日志（`owed/before/added/after`）。仅作为可见性兜底，不改变正常 reverse 控制的隐藏/显示配平。
+- **Windows 目标可见性检查**：Mac→Windows 反控入口用 `GetCursorInfo` 检查 `CURSOR_SHOWING`；若缺失则最多 4 次 `ShowCursor(TRUE)`，成功或仍失败都写 `rev cursor ensure` trace。
+- **并发提示**：README、发布说明和迭代记录明确注明，连接期间不要同时运行 Oink 或其他 KVM/镜像控制；如果另一套软件持续隐藏光标，LinkBridge 的兜底不能保证覆盖。
+
+### 验证
+- Windows：`Build.cmd` 56 OK + `REVERSE INPUT TESTS PASSED`；Windows 2.1.1 已在本机启动。
+- macOS：`shortcuts` + `PASS reverse input: 723 checks, 0 failures`；真实构建成功。
+- 监视：Oink 退出后，Mac `CGCursorIsVisible` 在 reverse 控制时按预期为 0、退出后恢复 1；在之后一次 Windows→Mac 控制中为 1。仍待用户按原路径长时间实体复测。
+- 版本 2.1.1；两端都更新。
+
 ## [2.1.0] - 2026-12-27（使用中光标卡边缘修复 / 按键映射与录制重做）
 
 ### 修复

@@ -260,6 +260,35 @@ static void reverseApplyCursorFreeze(BOOL frozen) {
         CGSetLocalEventsSuppressionInterval(0.0001);
     }
 }
+// CGCursorIsVisible is a deprecated but still exported Quartz API.  Reading it
+// lets us distinguish "we think we hid the cursor" from "the cursor is really
+// invisible": a second KVM (Oink, etc.), a WindowServer focus change, or a
+// dropped hide/show call can leave an invisible pointer while our own flag is
+// clear.  Must run on the main queue; both calls are WindowServer IPC.
+static int reverseCursorActuallyVisible(void) {
+    static int (*vis)(void);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ vis = (int(*)(void))dlsym(RTLD_DEFAULT, "CGCursorIsVisible"); });
+    return vis ? vis() : -1;
+}
+static void reverseCursorEnsureVisibleNow(const char *why, int owedShow) {
+    if (atomic_load(&reverseActive)) return;
+    reverseAllowBackgroundCursorHiding();
+    int before = reverseCursorActuallyVisible();
+    int added = 0;
+    if (owedShow) { CGDisplayShowCursor(CGMainDisplayID()); added++; }
+    // Deprecated getter can be -1 if unavailable; in that case keep the old
+    // balanced hide/show behaviour above and do not blindly over-Show.
+    if (before == 0) {
+        while (added < 64 && reverseCursorActuallyVisible() == 0) {
+            CGDisplayShowCursor(CGMainDisplayID());
+            added++;
+        }
+    }
+    fprintf(stderr, "LB_CURSOR_VIS why=%s owed=%d before=%d added=%d after=%d\n",
+            why, owedShow ? 1 : 0, before, added, reverseCursorActuallyVisible());
+    fflush(stderr);
+}
 #endif
 
 // Startup recovery and termination safety.
@@ -285,6 +314,7 @@ static void reverseCursorRecoverNow(void) {
     CGSetLocalEventsSuppressionInterval(0.0001);
     atomic_store(&reverseCursorHidden, false);
     atomic_store(&reverseCursorFrozen, false);
+    reverseCursorEnsureVisibleNow("startup", 0);
     fprintf(stderr, "LB_CURSOR_RECOVER\n");
     fflush(stderr);
 #endif
@@ -302,10 +332,12 @@ static void reverseCursorEnsureAssociated(void) {
     CGAssociateMouseAndMouseCursorPosition(true);
     CGSetLocalEventsSuppressionInterval(0.0001);
     atomic_store(&reverseCursorFrozen,false);
-    // ShowCursor is WindowServer IPC; never call it from the event tap
-    // callback or a USB thread.  Association itself is safe here (the forward
-    // entry already calls it from the USB receive thread).
-    if (showed) dispatch_async(dispatch_get_main_queue(), ^{ CGDisplayShowCursor(CGMainDisplayID()); });
+    // Visibility check and ShowCursor are WindowServer IPC; never call them
+    // from the event tap callback or a USB thread. Association itself is safe
+    // here (the forward entry already calls it from the USB receive thread).
+    dispatch_async(dispatch_get_main_queue(), ^{
+        reverseCursorEnsureVisibleNow("ensure", showed ? 1 : 0);
+    });
     fprintf(stderr,"LB_CURSOR_ENSURE show=%d\n",showed?1:0);
     fflush(stderr);
 #else
@@ -331,6 +363,7 @@ static void reverseCursorSetFrozen(BOOL frozen) {
 static void reverseCursorRestoreNow(void) {
 #ifndef REVERSEINPUT_TEST
     reverseApplyCursorFreeze(NO);
+    reverseCursorEnsureVisibleNow("shutdown", 0);
 #endif
 }
 
