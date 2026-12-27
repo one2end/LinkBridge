@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #import <ApplicationServices/ApplicationServices.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
 
 typedef struct {char magic[3],op; int32_t x,y,n; unsigned char data[1008];} Packet;
 _Static_assert(sizeof(Packet)==1024,"packet");
@@ -25,6 +26,9 @@ static atomic_int cookie,remote;
 static atomic_bool quitting,sessionOpen;
 static _Atomic(double) handshakeStart;
 static dispatch_semaphore_t retrySignal;
+static dispatch_source_t lbHeartbeatTimer;
+static id lbActivity;
+static IOPMAssertionID lbSleepAssertion;
 static BOOL recovering;
 static NSString *lastFault;
 static double criticalUntil;
@@ -43,6 +47,28 @@ static CGEventFlags flags;
 static CGPoint pos;
 static dispatch_queue_t upload;
 static double now(void){return NSProcessInfo.processInfo.systemUptime;}
+static BOOL lbPref(NSString *key,BOOL fallback){
+ id v=[NSUserDefaults.standardUserDefaults objectForKey:key];
+ return v?[v boolValue]:fallback;
+}
+// A USB session must survive the Mac's idle-sleep timer: sleep powers down
+// the OTi bridge, resets both endpoints and causes a reconnect every wake.
+// Hold a user-idle system-sleep assertion only while the cable is open; the
+// display may still sleep, and normal sleep resumes when the app disconnects.
+static void lbKeepAwake(BOOL on){
+ if(on){
+  if(!lbSleepAssertion){
+   IOReturn r=IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep,
+      kIOPMAssertionLevelOn,CFSTR("LinkBridge USB session"),&lbSleepAssertion);
+   if(r!=kIOReturnSuccess){lbSleepAssertion=0;fprintf(stderr,"LB_SLEEP_ASSERT_FAIL %d\n",r);}
+   else fprintf(stderr,"LB_SLEEP_ASSERT on\n");
+   fflush(stderr);
+  }
+ }else if(lbSleepAssertion){
+  IOPMAssertionRelease(lbSleepAssertion);lbSleepAssertion=0;
+  fprintf(stderr,"LB_SLEEP_ASSERT off\n");fflush(stderr);
+ }
+}
 static void notice(NSString *s,BOOL critical){
  dispatch_async(dispatch_get_main_queue(),^{
   if(!critical&&(failed||recovering||now()<criticalUntil))return;
@@ -102,11 +128,26 @@ static void writeUSB(Packet b){
   if(failed||!sessionOpen)return;
   r=libusb_bulk_transfer(usb,outEP,(unsigned char*)&b,1024,&n,600);
  }
- // A timed-out heartbeat means Windows is momentarily not draining endpoint 8
- // (for example while it reopens the interface). The 0.3 s timer sends the next
- // one anyway, so do not declare the whole session dead over one lost heartbeat.
- if(r==LIBUSB_ERROR_TIMEOUT&&!n&&outEP==8&&b.op=='H')return;
- if(r||n!=1024){fprintf(stderr,"LB_WRITE_FAIL op=%c ep=%d r=%s n=%d\n",b.op,outEP,libusb_error_name(r),n);fflush(stderr);NSString *why=r?[NSString stringWithUTF8String:libusb_error_name(r)]:@"short write";fail([NSString stringWithFormat:@"%@写入失败 · %@",outEP==10?@"文件通道":@"键鼠通道",why]);}
+ // A heartbeat that times out, or hits a transient I/O error, means the peer is
+ // not draining endpoint 8 for a moment (wake from display sleep, interface
+ // reopen, a brief scheduling/App Nap stall).  The dedicated background timer
+ // will send the next heartbeat in 300 ms; do not tear the whole session down
+ // over one lost control frame.  An actual unplug still returns NO_DEVICE and
+ // fails immediately, and the peer's own liveness timeout bounds a dead link.
+ if(r||n!=1024){
+  if(outEP==8&&b.op=='H'&&r!=0&&r!=LIBUSB_ERROR_NO_DEVICE){
+   static _Atomic(int) hbErrors;
+   int count=atomic_fetch_add(&hbErrors,1)+1;
+   if(count<=6||count%100==0){
+    fprintf(stderr,"LB_HEARTBEAT_RETRY r=%s n=%d x=%d\n",libusb_error_name(r),n,count);
+    fflush(stderr);
+   }
+   return;
+  }
+  fprintf(stderr,"LB_WRITE_FAIL op=%c ep=%d r=%s n=%d\n",b.op,outEP,libusb_error_name(r),n);fflush(stderr);
+  NSString *why=r?[NSString stringWithUTF8String:libusb_error_name(r)]:@"short write";
+  fail([NSString stringWithFormat:@"%@写入失败 · %@",outEP==10?@"文件通道":@"键鼠通道",why]);
+ }
 }
 #define LB_SYNTHETIC_TAG 0x4c423531
 static void post(CGEventRef e){
@@ -504,16 +545,28 @@ static void receive(int inEP){
  NSMutableData *text=[NSMutableData data];
  NSFileHandle *file=nil;NSString *path=nil,*tmp=nil;
  uint64_t left=0,total=0;int part=0;CC_SHA256_CTX ctx;
+ int readErrors=0;
  @try{
  while(!failed){@autoreleasepool{
   Packet b={0};int n=0;
   int err=libusb_bulk_transfer(usb,inEP,(unsigned char*)&b,1024,&n,500);
   if(failed)break;
-  if(err==LIBUSB_ERROR_TIMEOUT&&!n)continue;
+  if(err==LIBUSB_ERROR_TIMEOUT&&!n){readErrors=0;continue;}
   if(err){
+   // A single I/O hiccup (display wake, a brief endpoint stall or the peer
+   // reopening its interface) must not tear down a healthy session. Retry a
+   // few times; only a persistent error or a real unplug is fatal.
+   if((err==LIBUSB_ERROR_IO||err==LIBUSB_ERROR_OTHER||err==LIBUSB_ERROR_INTERRUPTED)&&readErrors<2){
+    readErrors++;
+    fprintf(stderr,"LB_READ_RETRY ep=%d r=%s n=%d x=%d\n",inEP,libusb_error_name(err),n,readErrors);
+    fflush(stderr);
+    usleep(60000);
+    continue;
+   }
    fail(err==LIBUSB_ERROR_NO_DEVICE?@"USB 设备已断开":[NSString stringWithFormat:@"%@读取失败 · %s",inEP==139?@"文件通道":@"键鼠通道",libusb_error_name(err)]);
    break;
   }
+  readErrors=0;
   if(!n)continue;
    if(n!=1024||memcmp(b.magic,"LB5",3)){if(!connected)continue;badFrame(inEP,b,n);continue;}
    if(b.n<0||b.n>1008||(inEP==139?!strchr(DATAOPS,b.op):strchr(DATAOPS,b.op)!=NULL)){badFrame(inEP,b,n);continue;}
@@ -809,6 +862,8 @@ static void receive(int inEP){
 }
 -(void)applicationWillTerminate:(NSNotification*)n{
    quitting=true;dispatch_semaphore_signal(retrySignal);
+   lbKeepAwake(NO);
+   if(lbActivity){[NSProcessInfo.processInfo endActivity:lbActivity];lbActivity=nil;}
    reverseInputShutdown();
    if(connected&&!failed)writeUSB(packet('Q',cookie,remote,NULL,0));
   @synchronized(eventLock){failed=true;releaseInput();}
@@ -824,6 +879,10 @@ int main(int argc,char **argv){@autoreleasepool{
   cookie=arc4random()|1;
   signal(SIGTERM,lbCursorSignalHandler);signal(SIGINT,lbCursorSignalHandler);signal(SIGHUP,lbCursorSignalHandler);
   [NSApplication sharedApplication];[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+  // The panel is often hidden in the menu bar; App Nap throttles its timers and I/O.
+  // This activity opts out of App Nap/priority throttling but still allows idle sleep.
+  lbActivity=[NSProcessInfo.processInfo beginActivityWithOptions:
+    (NSActivityUserInitiatedAllowingIdleSystemSleep|NSActivityLatencyCritical) reason:@"USB link input and heartbeat"];
   reverseCursorRecoverNow();
   id ctrlWinPref=[NSUserDefaults.standardUserDefaults objectForKey:@"ctrlAsWinKey"];
   atomic_store(&reverseCtrlToWin,ctrlWinPref?[ctrlWinPref boolValue]:YES);
@@ -867,12 +926,22 @@ int main(int argc,char **argv){@autoreleasepool{
    }}];
  }
  retrySignal=dispatch_semaphore_create(0);
- [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:YES block:^(NSTimer *t){
-  if(quitting||failed||!sessionOpen)return;
-  writeUSB(heartbeatPacket('H',(uint32_t)cookie,(uint32_t)remote,
-    authorized&&allowControl,fileEnabled,syncBox.state==NSControlStateValueOn,
-    fileBox.state==NSControlStateValueOn,deviceName()));
- }];
+ // Heartbeats must not be tied to the main run loop: modal panels, menu
+ // tracking, window dragging and App Nap all pause or delay main-queue timers.
+ NSString *heartbeatName=deviceName();
+ dispatch_queue_t hbQueue=dispatch_queue_create("LinkBridge.heartbeat",DISPATCH_QUEUE_SERIAL);
+ lbHeartbeatTimer=dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER,0,0,hbQueue);
+ dispatch_source_set_timer(lbHeartbeatTimer,dispatch_time(DISPATCH_TIME_NOW,300*NSEC_PER_MSEC),
+   300*NSEC_PER_MSEC,50*NSEC_PER_MSEC);
+ dispatch_source_set_event_handler(lbHeartbeatTimer,^{
+  @autoreleasepool{
+   if(quitting||failed||!sessionOpen)return;
+   writeUSB(heartbeatPacket('H',(uint32_t)cookie,(uint32_t)remote,
+     atomic_load(&authorized)&&lbPref(@"allowRemoteControl",YES),fileEnabled,
+     lbPref(@"textSync",YES),lbPref(@"fileSync",NO),heartbeatName));
+  }
+ });
+ dispatch_resume(lbHeartbeatTimer);
  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
   int delay=1;
   while(!quitting&&libusb_init(NULL)){
@@ -890,7 +959,7 @@ int main(int argc,char **argv){@autoreleasepool{
      linkState.stringValue=r==LIBUSB_ERROR_NO_DEVICE?@"未检测到对拷线":@"USB 接口暂不可用";
     });
    }else{
-    usb=device;beginSession();sessionOpen=true;
+    usb=device;beginSession();sessionOpen=true;lbKeepAwake(YES);
     dispatch_async(dispatch_get_main_queue(),^{
      occupied=NO;retryButton.title=@"立即重试";
      linkState.stringValue=@"等待 Windows 启动";
@@ -899,7 +968,7 @@ int main(int argc,char **argv){@autoreleasepool{
     dispatch_group_async(readers,dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{receive(139);});
     receive(137);
     dispatch_group_wait(readers,DISPATCH_TIME_FOREVER);
-    sessionOpen=false;connected=ready=false;
+    sessionOpen=false;connected=ready=false;lbKeepAwake(NO);
     // Drain producers before replacing the device. Browser work can synchronously call the main queue.
     dispatch_sync(dispatch_get_main_queue(),^{
      generation++;requestID++;[rows removeAllObjects];[trail removeAllObjects];[table reloadData];

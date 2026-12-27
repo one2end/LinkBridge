@@ -2,6 +2,24 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.8.0] - 2026-12-27（Mac 频繁断连：空闲睡眠与 USB 瞬断修复）
+
+### 修复
+- **根因：Mac 系统空闲睡眠。** `pmset` 日志显示 Mac 每约 50 秒进入一次 Idle Sleep / Maintenance Sleep，随后 DarkWake；每次睡眠都会让 USB 对端口掉电、重新枚举，Windows 端键鼠通道写入超时，Mac 端心跳/读取出现 IO/OTHER，连接于是反复重建。该现象会在面板隐藏或显示器关闭后触发。
+- **Mac 连接期间阻止空闲睡眠**：USB 接口打开时申请 `PreventUserIdleSystemSleep`（`LinkBridge USB session`），释放时撤销；显示器和正常空闲睡眠仍可进行，合盖或手动睡眠仍会断开，退出 LinkBridge 后恢复正常睡眠。
+- **心跳不再依赖主线程**：Mac 心跳从主线程 `NSTimer` 移到独立 GCD 定时队列（300 ms），并退出 App Nap（`NSProcessInfo` 活动 + `NSAppSleepDisabled`）。菜单、文件选择面板、窗口隐藏或显示器睡眠不再拖延或暂停心跳。
+- **USB 瞬断容忍**：Mac 心跳写入遇到 TIMEOUT/IO/OTHER 不立即断开（NO_DEVICE 仍立即失败），读线程对瞬时 IO/OTHER 最多尝试 3 次；Windows 键鼠通道写入遇到 `ERROR_SEM_TIMEOUT(121)` 重试同一帧，最多 4 次尝试（约 2.6 秒）后再判定失败，文件通道原有重试保持不变。
+- **偏好加载修复**：重启后「允许对端控制本机键鼠」会重新从 `allowRemoteControl` 读取，不再总是回到默认允许状态。
+- **对端待授权引导**：Windows 在文件通道已就绪但 Mac 尚未授予辅助功能/输入监控时，直接显示「对端待授权」三步引导（文件已连接，Mac 上还差键鼠授权），不再只在小字里提示。
+- **诊断补充**：Mac 诊断页显示空闲睡眠是否已阻止、共享边侧（Mac 在 Windows 右侧/左侧/上方/下方或未同步）。
+
+### 验证
+- 以 `pmset -g log` + 两端日志确认根因（空闲睡眠/DarkWake 周期与断连时间一一对应）；部署后 `pmset -g assertions` 显示 LinkBridge 的 `PreventUserIdleSystemSleep`，连接保持 5 分钟以上无新 Fail。
+- 冻结 Mac 进程 1.2 秒再恢复：Windows 侧无 Fail，会话保持在线；Windows 未启动期间 Mac 日志出现 `LB_HEARTBEAT_RETRY` 且未断开，Windows 启动后恢复连接。
+- macOS：`shortcuts` 通过（新增空闲睡眠断言获取/释放测试）；`PASS reverse input: 723 checks, 0 failures`。
+- Windows：`Build.cmd` 53 OK + `REVERSE INPUT TESTS PASSED`；新增 `peer-auth` 引导文案的构建内检查。
+- 版本 1.8.0；两端都更新。
+
 ## [1.7.0] - 2026-12-27（Mac 面板对齐 Windows + 边缘进入开关）
 
 ### 新增

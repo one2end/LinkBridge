@@ -97,6 +97,11 @@ static void appKitScrollCase(int invert,int sign){
 }
 int main(void){@autoreleasepool{
  [NSApplication sharedApplication];
+ lbKeepAwake(YES);
+ assert(lbSleepAssertion!=0);
+ lbKeepAwake(NO);
+ assert(lbSleepAssertion==0);
+ puts("OK idle-sleep assertion acquired and released");
  if(getenv("LB_WINDOW_TEST")){
   [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
   NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];

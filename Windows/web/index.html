@@ -497,7 +497,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.7.0</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.8.0</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -1108,13 +1108,16 @@ details.adv[open] .chev{transform:rotate(180deg)}
     'oti-2213':{tag:'OTi 2213',tone:'warn',title:'发现 OTi 2213 专用对拷线',steps:['done','warn','pending'],
       tip:'这根线使用 USB HID/大容量存储桥接，不是 7301 WinUSB 协议。LinkBridge 正在打开专用 OTi 桥接；请确认对端也运行同版本的 LinkBridge。若一直停在此页，可到「诊断 → 软件与驱动」准备对端安装包或查看随线光盘。'},
     'recovering':{tag:'正在恢复',tone:'accent',title:'连接中断，正在自动重连',steps:['current','pending','pending'],
-      tip:'请确认线缆没有松动，且对端仍在运行。恢复后不会重放旧输入，未完成的文件需要重新发送。'}
+      tip:'请确认线缆没有松动，且对端仍在运行。恢复后不会重放旧输入，未完成的文件需要重新发送。'},
+    'peer-auth':{tag:'对端待授权',tone:'warn',title:'文件通道已连接，Mac 上还差键鼠授权',steps:['done','current','pending'],
+      tip:'文件通道已经就绪，但 Mac 尚未授予辅助功能 / 输入监控，或未开启“允许对端控制”。请在 Mac 系统设置 → 隐私与安全性中允许 LinkBridge，然后在 Mac 面板的“诊断”页点“重新检测权限”。'}
   };
   var guideSig='',guideSteps=Array.prototype.slice.call(document.querySelectorAll('#guideSteps .gstep'));
   function updateGuide(s){
-    $('deviceGrid').classList.toggle('guiding',!s.ready);
-    if(s.ready){$('linkGuide').hidden=true;guideSig='ready';return;}
-    var issue=s.linkIssue||(s.occupied?'occupied':s.cable?'waiting-peer':'no-device');
+    var peerBlocked=s.ready&&!s.peerAuthorized;
+    $('deviceGrid').classList.toggle('guiding',!s.ready||peerBlocked);
+    if(s.ready&&!peerBlocked){$('linkGuide').hidden=true;guideSig='ready';return;}
+    var issue=peerBlocked?'peer-auth':(s.linkIssue||(s.occupied?'occupied':s.cable?'waiting-peer':'no-device'));
     var g=LINK_GUIDE[issue]||LINK_GUIDE['no-device'];
     var sig=issue+'|'+g.steps.join(',')+'|'+g.title+'|'+g.tip;
     $('linkGuide').hidden=false;

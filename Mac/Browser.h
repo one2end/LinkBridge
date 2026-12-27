@@ -222,6 +222,7 @@ static NSTextField *lbShareTag,*lbDiagState,*lbDiagKey,*lbDiagClip,*lbDiagFile;
 static NSTextField *lbAXState,*lbListenState,*lbDiagDetail,*lbDiagEvents;
 static NSMutableArray<NSDictionary*> *lbEvents;
 static NSString *lbEventSignature;
+static NSInteger lbDiagCycle;
 
 static void lbStyleTab(NSInteger i,BOOL on){
  if(!lbTabButtons[i])return;
@@ -284,9 +285,11 @@ static NSString *lbDiagnosticsBody(void){
  @synchronized(reverseInputLock()){
   NSString *owner=control?@"Windows 控制 Mac":atomic_load(&reverseActive)?@"Mac 控制 Windows":@"本机控制";
   BOOL tapOK=reverseTap&&CFMachPortIsValid(reverseTap)&&CGEventTapIsEnabled(reverseTap);
+  int side=atomic_load(&reverseWindowsSide);
+  NSString *sideText=(side>=0&&side<4)?@[@"右侧",@"左侧",@"上方",@"下方"][side]:@"未同步";
   return [NSString stringWithFormat:
-   @"%@ · 监听%@\n辅助功能 %@ · 输入监控 %@\n反向进入 %lu · 退出 %lu · 确认超时 %lu · 监听停用 %lu · 队列溢出 %lu\n待发送 %u · 定位失败 %lu · 未映射按键 %lu\nWindows 滚轮 收到 %u · 投递 %u · 直送 %u · 回环 %u · %@\n最近中断 %@",
-   owner,tapOK?@"正常":@"未启动",AXIsProcessTrusted()?@"已授权":@"未授权",CGPreflightListenEventAccess()?@"已授权":@"未授权",
+   @"%@ · 监听%@ · 空闲睡眠%@ · Mac 在 Windows %@\n辅助功能 %@ · 输入监控 %@\n反向进入 %lu · 退出 %lu · 确认超时 %lu · 监听停用 %lu · 队列溢出 %lu\n待发送 %u · 定位失败 %lu · 未映射按键 %lu\nWindows 滚轮 收到 %u · 投递 %u · 直送 %u · 回环 %u · %@\n最近中断 %@",
+   owner,tapOK?@"正常":@"未启动",lbSleepAssertion?@"已阻止":@"允许",sideText,AXIsProcessTrusted()?@"已授权":@"未授权",CGPreflightListenEventAccess()?@"已授权":@"未授权",
    reverseStats.entries,reverseStats.exits,reverseStats.ackTimeouts,reverseStats.tapDisabled,reverseStats.overflows,
    (unsigned)pendingInput.count,reverseStats.warpFailures,reverseStats.unmappedKeys,
    atomic_load(&wheelReceived),atomic_load(&wheelPosted),atomic_load(&wheelDirectCount),atomic_load(&reverseStats.wheelLoopback),
@@ -324,7 +327,7 @@ static void refreshBrowserChrome(void){
   lbShareTag.layer.borderColor=(shared?[lbOk() colorWithAlphaComponent:0.30]:lbLine()).CGColor;
  }
  if(shareAction)shareAction.title=shared?@"更换共享目录":@"选择共享目录";
- if(lbDiagState){
+ if(lbDiagState&&(lbDiagCycle++&3)==0){
   NSColor *stateTone=lbMuted();
   NSString *state=lbStateDescription(&stateTone);
   lbDiagState.stringValue=state;lbDiagState.textColor=stateTone;
@@ -422,7 +425,7 @@ static void lbBuildDevicePage(NSView *p,NSView *v){
  lbText(p,@"允许对端控制本机键鼠",NSMakeRect(30,167,550,18),12.5,NSFontWeightRegular,lbInk2());
  lbHairline(p,NSMakeRect(30,158,614,1));
  lbText(p,@"操作提示",NSMakeRect(30,135,550,18),12.5,NSFontWeightRegular,lbInk2());
- lbText(p,@"共享目录在「文件」页设置；滚轮方向在「更多」菜单设置。",NSMakeRect(30,110,614,16),10.5,NSFontWeightRegular,lbFaint());
+ lbText(p,@"共享目录在「文件」页设置；滚轮方向在「更多」菜单设置；连接时阻止 Mac 空闲睡眠。",NSMakeRect(30,110,614,16),10.5,NSFontWeightRegular,lbFaint());
 
  lbCard(p,NSMakeRect(16,14,642,78));
  lbText(p,@"直连提示",NSMakeRect(30,70,120,16),11.5,NSFontWeightMedium,lbMuted());
@@ -556,6 +559,7 @@ static void lbBuildDiagPage(NSView *p,NSView *v){
 }
 
 static void setupBrowser(NSView *v){
+ allowControl=controlAllowed();
  browserIO=dispatch_queue_create("LinkBridge.browser",DISPATCH_QUEUE_SERIAL);
  rows=[NSMutableArray array];trail=[NSMutableArray array];grants=[NSMutableDictionary dictionary];indexByURL=[NSMutableDictionary dictionary];
 

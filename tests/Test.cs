@@ -217,7 +217,8 @@ partial class Bridge {
      throw new Exception("WebView2 drop transport is not wired to additional objects");
     Console.WriteLine("OK WebView2 drag-drop uses additional objects (no File.path dependency)");
     if(uiHtml.IndexOf("id=\"linkGuide\"")<0||uiHtml.IndexOf("LINK_GUIDE")<0||
-       uiHtml.IndexOf("driver-missing")<0||uiHtml.IndexOf("updateGuide(s)")<0)
+       uiHtml.IndexOf("driver-missing")<0||uiHtml.IndexOf("updateGuide(s)")<0||
+       uiHtml.IndexOf("peer-auth")<0)
      throw new Exception("wired-link onboarding guide missing");
     Console.WriteLine("OK wired-link guide is embedded with all connection states");
     if(uiHtml.IndexOf("等待对端连接后即可发送")>=0||uiHtml.IndexOf("加入发送队列")<0||

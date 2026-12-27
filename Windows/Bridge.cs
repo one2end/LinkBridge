@@ -287,20 +287,34 @@ partial class Bridge:Form {
   Thread writer=new Thread(delegate(){
    try{
     var heartbeat=System.Diagnostics.Stopwatch.StartNew();
+    byte[] pending=null; int stalls=0;
     while(!stop){
-     byte[] b; int n;
-     // Heartbeats must survive modal UI, slow clipboard owners and file pickers.
-     if(heartbeat.ElapsedMilliseconds>=300){
-      b=LinkProtocol.Heartbeat('H',unchecked((uint)nonce),unchecked((uint)peer),
-        true,true,sync.Checked,fileSync.Checked,Environment.MachineName);
-      heartbeat.Restart();
-     }else b=NextInput();
+     byte[] b=pending; pending=null; int n;
+     if(b==null){
+      // Heartbeats must survive modal UI, slow clipboard owners and file pickers.
+      if(heartbeat.ElapsedMilliseconds>=300){
+       b=LinkProtocol.Heartbeat('H',unchecked((uint)nonce),unchecked((uint)peer),
+         true,true,sync.Checked,fileSync.Checked,Environment.MachineName);
+       heartbeat.Restart();
+      }else b=NextInput();
+     }
      if(b==null){wake.WaitOne(100);continue;}
      if(!WinUsb_WritePipe(h,output,b,1024,out n,IntPtr.Zero)){
       int err=Marshal.GetLastWin32Error();
-      if(!online&&err==121)continue;
+      if(err==121&&!stop){
+       if(!online)continue;
+       // A brief stall on endpoint 8 usually means the Mac reader is busy
+       // (display wake, interface reopen, a scheduling hiccup). Retry the SAME
+       // frame instead of tearing down both lanes. Four attempts stay below
+       // the 5 s peer liveness timeout; a persistent stall still fails over.
+       pending=b; stalls++;
+       if(stalls==1||stalls>=4)Trace("input lane stalled, peer not draining ep8 x"+stalls);
+       if(stalls>=4)throw new Win32Exception(err);
+       Thread.Sleep(60);continue;
+      }
       throw new Win32Exception(err);
      }
+     stalls=0;
      if(n!=1024)throw new IOException("Short write");
      if(b[3]=='Q'){goodbye.Set();break;}
     }

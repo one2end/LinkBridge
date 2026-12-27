@@ -37,10 +37,11 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 <key>CFBundleName</key><string>LinkBridge</string>
 <key>CFBundleIconFile</key><string>LinkBridge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1.7.0</string>
-<key>CFBundleShortVersionString</key><string>1.7.0</string>
+<key>CFBundleVersion</key><string>1.8.0</string>
+<key>CFBundleShortVersionString</key><string>1.8.0</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAppSleepDisabled</key><true/>
 <key>NSDownloadsFolderUsageDescription</key><string>保存来自 Windows 的文件</string>
 <key>NSDocumentsFolderUsageDescription</key><string>访问你选择共享给 Windows 的文档</string>
 <key>NSDesktopFolderUsageDescription</key><string>访问你选择共享给 Windows 的桌面文件</string>
