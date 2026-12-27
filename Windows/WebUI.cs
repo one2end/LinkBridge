@@ -551,6 +551,7 @@ partial class Bridge {
     {"inputSummary",InputSummary()},
     {"retryCount",retryCount},
     {"keymap",keymap},{"keymapCount",bindings.Count},{"nativeMode",nativeMode},{"trashDefault",trash},
+    {"keymapRules",KeymapRules()},
     {"relX",Math.Round(relX,3)},{"relY",Math.Round(relY,3)},
     {"busy",busy},{"transferring",busy||file!=null},
     {"tasks",TaskSnapshots()}
@@ -564,6 +565,15 @@ partial class Bridge {
   if(cableOpen&&online)return "状态：键鼠通道已连接，文件通道检查中";
   if(cableOpen)return "状态：已检测到对拷线，等待对端";
   return "状态：正在检测对拷线";
+ }
+ List<Dictionary<string,object>> KeymapRules(){
+  var list=new List<Dictionary<string,object>>();
+  try{
+   var keys=new List<int>(bindings.Keys);
+   keys.Sort(delegate(int a,int b){return Chord(a,false).CompareTo(Chord(b,false));});
+   foreach(int k in keys)list.Add(new Dictionary<string,object>{{"src",Chord(k,false)},{"dst",Chord(bindings[k],true)}});
+  }catch{}
+  return list;
  }
  void WebPushFiles(){
   var list=new List<Dictionary<string,object>>();
