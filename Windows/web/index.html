@@ -474,6 +474,10 @@ details.adv[open] .chev{transform:rotate(180deg)}
 .krow .kdst{color:var(--accent-2);font-family:var(--mono);font-size:11px}
 .kempty{color:var(--faint);font-size:11px}
 .note{color:var(--faint);font-size:10.5px;line-height:1.55;margin-top:8px}
+
+.kdel{margin-left:auto;flex:none;color:var(--faint);font-size:10px;line-height:1;padding:4px 5px;border-radius:6px}
+.kdel:hover{color:var(--danger);background:var(--danger-soft)}
+#page-key .cardhead .ghostbtn{height:24px;padding:0 8px;font-size:10.5px;margin-left:auto}
 </style>
 </head>
 <body>
@@ -483,7 +487,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v1.6.4</span></div>
+        <div class="bn">LinkBridge<span class="ver">v1.6.5</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -662,13 +666,13 @@ details.adv[open] .chev{transform:rotate(180deg)}
           <div class="rows">
             <div class="crow"><span class="cl">当前方案</span><span class="cv" id="keySchemeText">Windows 习惯</span></div>
             <div class="crow"><span class="cl">自定义规则</span><span class="cv" id="keyCount">0 条</span></div>
-            <div class="crow"><span class="cl">Mac 原生模式（Win→⌘、Ctrl→⌃、Alt→⌥）</span><span class="cv" id="keyNative">关闭</span></div>
-            <div class="crow"><span class="cl">Finder 前台单按 Delete 移到废纸篓</span><span class="cv" id="keyTrash">开启</span></div>
+            <div class="crow"><span class="cl">Mac 原生模式（Win→⌘、Ctrl→⌃、Alt→⌥）</span><button type="button" class="switch" id="keyNativeSw" role="switch" aria-checked="false" aria-label="Mac 原生模式"></button></div>
+            <div class="crow"><span class="cl">Finder 前台单按 Delete 移到废纸篓</span><button type="button" class="switch" id="keyTrashSw" role="switch" aria-checked="true" aria-label="Delete 移到废纸篓"></button></div>
           </div>
           <div class="note">快捷键映射只改「本机键盘 → Mac 端按键」的翻译；自定义规则优先于内置方案，保存在本机 keys.txt，不影响对端反向输入。</div>
         </div>
         <div class="card">
-          <div class="cardhead"><span class="cap">自定义规则</span><span class="subnote">源 → 目标</span></div>
+          <div class="cardhead"><span class="cap">自定义规则</span><span class="subnote">源 → 目标</span><button class="ghostbtn" id="keyResetBtn" title="清空全部自定义规则">恢复全部默认</button></div>
           <ul class="klist" id="keyRows"><li class="kempty">内置方案生效中 · 尚无自定义规则</li></ul>
         </div>
         <div class="card">
@@ -1437,8 +1441,8 @@ details.adv[open] .chev{transform:rotate(180deg)}
   el('keyScheme').textContent=s.keymap||'Windows 习惯';
   el('keySchemeText').textContent=s.keymap||'Windows 习惯';
   el('keyCount').textContent=(s.keymapCount||0)+' 条';
-  el('keyNative').textContent=s.nativeMode?'开启':'关闭';
-  el('keyTrash').textContent=s.trashDefault?'开启':'关闭';
+  var ns=el('keyNativeSw'); if(ns){ns.classList.toggle('on',!!s.nativeMode);ns.setAttribute('aria-checked',s.nativeMode?'true':'false');}
+  var ts=el('keyTrashSw'); if(ts){ts.classList.toggle('on',!!s.trashDefault);ts.setAttribute('aria-checked',s.trashDefault?'true':'false');}
   var rows=el('keyRows'); if(!rows)return;
   rows.innerHTML='';
   var list=s.keymapRules||[];
@@ -1448,10 +1452,16 @@ details.adv[open] .chev{transform:rotate(180deg)}
    var a=document.createElement('span');a.className='ksrc';a.textContent=it.src;
    var ar=document.createElement('span');ar.className='karrow';ar.textContent='→';
    var b=document.createElement('span');b.className='kdst';b.textContent=it.dst;
-   li.appendChild(a);li.appendChild(ar);li.appendChild(b);rows.appendChild(li);
+   li.appendChild(a);li.appendChild(ar);li.appendChild(b);
+   var dl=document.createElement('button');dl.type='button';dl.className='kdel';dl.textContent='✕';dl.title='删除此条规则';
+   dl.onclick=function(){send('keymapDel',{code:it.code});};
+   li.appendChild(dl);rows.appendChild(li);
   });
  };
  var b=el('keyEditBtn'); if(b)b.onclick=function(){send('shortcut',null);};
+ var nsw=el('keyNativeSw'); if(nsw)nsw.onclick=function(){send('toggle',{key:'nativeMode',on:!nsw.classList.contains('on')});};
+ var tsw=el('keyTrashSw'); if(tsw)tsw.onclick=function(){send('toggle',{key:'trashDefault',on:!tsw.classList.contains('on')});};
+ var rst=el('keyResetBtn'); if(rst)rst.onclick=function(){send('keymapReset',null);};
  try{if(window.lastState&&window.renderKeymap)renderKeymap(window.lastState);}catch(e){}
 })();
 </script>

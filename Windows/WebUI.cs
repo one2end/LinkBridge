@@ -370,12 +370,21 @@ partial class Bridge {
         else if(ready)Data('V');
        }else if(key=="invertWheel"){invertWheel=on;SaveSettings();}
        else if(key=="allowRemote"){allowRemote=on;SaveSettings();}
+       else if(key=="nativeMode"){Release();nativeMode=on;SaveKeymapFile();}
+       else if(key=="trashDefault"){Release();trash=on;SaveKeymapFile();}
        else return;
        Trace("WEB toggle applied sync="+sync.Checked+" fileSync="+fileSync.Checked+" edge="+edge.Checked+" allowFiles="+allowFiles+" invertWheel="+invertWheel+" ready="+ready);
        WebPush();
       });
       break;
     }
+    case "keymapDel": {
+      var kd=v as Dictionary<string,object>;int code=0;
+      if(kd!=null&&kd.ContainsKey("code"))code=Convert.ToInt32(kd["code"]);
+      UI(delegate{ if(code!=0&&bindings.Remove(code)){SaveKeymapFile();Trace("WEB keymap del "+code);} WebPush(); });
+      break;
+    }
+    case "keymapReset": UI(delegate{ if(bindings.Count>0){bindings.Clear();SaveKeymapFile();Trace("WEB keymap reset");} WebPush(); }); break;
     case "gain": {
       int delta=Convert.ToInt32(v);
       UI(delegate{int n=(int)gain.Value+delta;if(n>=25&&n<=300)gain.Value=n;WebPush();});
@@ -566,12 +575,19 @@ partial class Bridge {
   if(cableOpen)return "状态：已检测到对拷线，等待对端";
   return "状态：正在检测对拷线";
  }
+ void SaveKeymapFile(){
+  try{
+   var lines=new List<string>{nativeMode?"1":"0",trash?"1":"0"};
+   foreach(var pair in bindings)lines.Add(pair.Key+" "+pair.Value);
+   System.IO.Directory.CreateDirectory(prefs);System.IO.File.WriteAllLines(KeyFile,lines.ToArray());
+  }catch(Exception ex){Trace("keymap save failed: "+ex.Message);}
+ }
  List<Dictionary<string,object>> KeymapRules(){
   var list=new List<Dictionary<string,object>>();
   try{
    var keys=new List<int>(bindings.Keys);
    keys.Sort(delegate(int a,int b){return Chord(a,false).CompareTo(Chord(b,false));});
-   foreach(int k in keys)list.Add(new Dictionary<string,object>{{"src",Chord(k,false)},{"dst",Chord(bindings[k],true)}});
+   foreach(int k in keys)list.Add(new Dictionary<string,object>{{"src",Chord(k,false)},{"dst",Chord(bindings[k],true)},{"code",k}});
   }catch{}
   return list;
  }

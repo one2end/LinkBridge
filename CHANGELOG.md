@@ -2,6 +2,11 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.6.5] - 2026-12-27（按键页支持内置开关、删除与恢复默认）
+
+### 新增
+- 「按键」页：Mac 原生模式、Finder 前台 Delete 移到废纸篓改为开关（`toggle` nativeMode/trashDefault，`Release()` 后生效并保存 keys.txt）；自定义规则每行支持 ✕ 删除（`keymapDel`，带规则 code 推送）；「恢复全部默认」一键清空自定义规则（`keymapReset`）。全部在 Web 面板内完成并自动刷新，新增 `SaveKeymapFile` 统一写 keys.txt。
+
 ## [1.6.4] - 2026-12-27（快捷键映射并入面板「按键」选项卡）
 
 ### 新增
