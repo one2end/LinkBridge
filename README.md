@@ -1,4 +1,4 @@
-# LinkBridge 1.6.6
+# LinkBridge 1.6.7
 
 通过 USB 对拷线在 Windows 与 macOS 之间、以及两台 Windows 之间共享键鼠、剪贴板和文件。仅连接可信设备。
 

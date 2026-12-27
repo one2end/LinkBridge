@@ -759,7 +759,7 @@ partial class Bridge:Form {
  }
  readonly object txtSend=new object();
  Bridge(byte o,byte i){
-  ReverseInit();
+  ReverseInit();ReverseReleaseStuckModifiers();
   role.Reset(unchecked((uint)nonce),Environment.MachineName);
   output=o;input=i;Text="LinkBridge  /  Windows";ClientSize=new Size(510,275);Font=new Font("Microsoft YaHei UI",10);
   string[] startupArgs=Environment.GetCommandLineArgs();

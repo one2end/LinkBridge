@@ -2,6 +2,22 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [1.6.7] - 2026-12-27（刚启动时 Windows→Mac 鼠标过不去的修复）
+
+### 修复
+- **症状**：刚启动时 Windows 面板显示「正在控制 Mac」、键盘输入会出现在 Mac，但鼠标不能过去；需要先在 Mac 端反控一次 Windows，之后 Windows 鼠标才能正常穿过边缘控制 Mac。
+- **根因**：Mac 端反控（Mac 控 Windows）期间会 `CGAssociateMouseAndMouseCursorPosition(false)` 断开鼠标与光标的关联；进程若在该状态被结束（部署 `pkill`、崩溃、强退），关联状态残留在 WindowServer，之后 Windows→Mac 前向控制里 Mac 端把光标 warp 到入口后，合成鼠标移动/硬件关联不可靠（指针像卡在入口）。Mac 端 `enterForwardControl` 之前只 warp 不重关联，所以一直到某次 Mac→Windows 反控退出执行 `CGAssociate(true)` 才恢复。带诊断复现确认：恢复关联后同样的 `I/M` 帧使 Mac 光标从 (24,663) 正常移动到 (196,663)。
+- **Mac 修复**（`ReverseInput.h` / `main.m`）：
+  - 启动时 `reverseCursorRecoverNow()`：允许后台光标控制、`CGAssociateMouseAndMouseCursorPosition(true)` 复位关联与事件抑制，输出 `LB_CURSOR_RECOVER`；不再对 hide 计数做多余 Show（隐藏计数按连接生命周期，仅配平自己的 hide）。
+  - 注册 `SIGTERM/SIGINT/SIGHUP` 处理器，退出前同步恢复关联再按原信号退出；`reverseApplyCursorFreeze` 仅在 `CGDisplayHideCursor` 成功时才记录并配平 `CGDisplayShowCursor`。
+  - `enterForwardControl` 在 warp 前先 `CGSetLocalEventsSuppressionInterval(0.0001)` + `CGAssociate(true)`，避免 warp 后 0.25s 本地事件抑制和残留解耦；保持 `LB_FWD_ENTER` 诊断行。
+- **Windows 修复**（`Bridge.cs` / `ReverseInput.cs`）：启动时对 `VK_LWIN/VK_RWIN/Ctrl/Alt/Shift` 等补发一次 key-up，避免上一个 Windows 进程在反控中被杀后残留「按住 Win」状态。
+
+### 测试
+- macOS 离线 harness：`PASS reverse input: 719 checks, 0 failures`；Windows `Build.cmd` 通过（53 OK，`REVERSE INPUT TESTS PASSED`）。
+- 实机（Mac `GeorgeMBA13`）：带 `LB_ACCEPT_INJECTED` 诊断版脚本化触发右侧边缘进入 → `LB_FWD_ENTER side=0 pos=(24.0,663.9) warp=0`，注入相对移动后 Mac 光标 `24.0,663.0 → 196.6,663.9`，`fwd M tx`/`LB_FWD M` 序列一致；新版本启动日志首行 `LB_CURSOR_RECOVER`。诊断临时开关/日志已在发布版移除。
+- 版本 1.6.7；两端都更新。
+
 ## [1.6.6] - 2026-12-27（按键页内置规则录制与添加）
 
 ### 新增

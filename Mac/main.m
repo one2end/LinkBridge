@@ -2,6 +2,7 @@
 #import <CommonCrypto/CommonDigest.h>
 #include <libusb.h>
 #include <stdatomic.h>
+#include <signal.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -351,7 +352,11 @@ static BOOL enterForwardControl(Packet b,BOOL reply){
  wheelRemainder=0;control=YES;reverseInputExit(YES); // leaving Mac→Windows reverse control first (mutual exclusion)
  pos=s<2?CGPointMake(s==0?24:r.size.width-24,b.y*scale):CGPointMake(b.y*r.size.width/h,s==2?r.size.height-24:24);
  if(status)note(session.peerName.length?[NSString stringWithFormat:@"%@ 正在控制此 Mac",session.peerName]:@"Windows 正在控制 Mac");
- CGWarpMouseCursorPosition(pos);
+ CGSetLocalEventsSuppressionInterval(0.0001);
+ CGAssociateMouseAndMouseCursorPosition(true);
+ CGError fw=CGWarpMouseCursorPosition(pos);
+ fprintf(stderr,"LB_FWD_ENTER side=%d h=%d y=%d pos=(%.1f,%.1f) warp=%d\n",s,h,b.y,pos.x,pos.y,(int)fw);fflush(stderr);
+
  if(reply)writeUSB(packet('2',remote,cookie,NULL,0));
  return YES;
 }
@@ -795,11 +800,17 @@ static void receive(int inEP){
   @synchronized(eventLock){failed=true;releaseInput();}
 }
 @end
+static void lbCursorSignalHandler(int sig){
+ reverseCursorRestoreSignal();
+ signal(sig,SIG_DFL);raise(sig);
+}
 int main(int argc,char **argv){@autoreleasepool{
   inputLock=[NSObject new];dataLock=[NSObject new];eventLock=[NSObject new];
   screen=CGDisplayBounds(CGMainDisplayID());
   cookie=arc4random()|1;
+  signal(SIGTERM,lbCursorSignalHandler);signal(SIGINT,lbCursorSignalHandler);signal(SIGHUP,lbCursorSignalHandler);
   [NSApplication sharedApplication];[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+  reverseCursorRecoverNow();
   id ctrlWinPref=[NSUserDefaults.standardUserDefaults objectForKey:@"ctrlAsWinKey"];
   atomic_store(&reverseCtrlToWin,ctrlWinPref?[ctrlWinPref boolValue]:YES);
   if(!testMode)NSApp.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];

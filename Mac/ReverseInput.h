@@ -188,6 +188,7 @@ static int reverseTakeWheelLines(double *acc) {
 // All WindowServer calls run on the main queue AFTER the tap callback returns.
 // ---------------------------------------------------------------------------
 static atomic_bool reverseCursorFrozen; // hide+associate applied on the main queue
+static atomic_bool reverseCursorHidden; // CGDisplayHideCursor succeeded and owes one Show
 
 #ifdef REVERSEINPUT_TEST
 static BOOL reverseTestCursorFreeze(BOOL frozen); // provided by the test harness
@@ -245,18 +246,53 @@ static void reverseApplyCursorFreeze(BOOL frozen) {
     if (frozen) {
         if (atomic_exchange(&reverseCursorFrozen, true)) return;
         reverseAllowBackgroundCursorHiding();
-        CGDisplayHideCursor(CGMainDisplayID());
+        // Only record a hide that the server accepted; Show must balance Hide.
+        if (CGDisplayHideCursor(CGMainDisplayID()) == kCGErrorSuccess) atomic_store(&reverseCursorHidden, true);
         CGAssociateMouseAndMouseCursorPosition(false);
         reverseCursorFlushDisplay();
     } else {
         if (!atomic_exchange(&reverseCursorFrozen, false)) return;
         CGAssociateMouseAndMouseCursorPosition(true);
-        CGDisplayShowCursor(CGMainDisplayID());
+        if (atomic_exchange(&reverseCursorHidden, false)) CGDisplayShowCursor(CGMainDisplayID());
         CGAssociateMouseAndMouseCursorPosition(true); // flush the shown state at the same point
         CGSetLocalEventsSuppressionInterval(0.0001);
     }
 }
 #endif
+
+// Startup recovery and termination safety.
+// Freezing the cursor is process-balanced, but if the process is killed with
+// SIGTERM/SIGKILL or crashes while Mac controls Windows, the WindowServer can
+// keep the pointer hidden and/or detached from the mouse for the whole login
+// session.  A fresh Windows->Mac forward session then moved that invisible
+// cursor, while the keyboard still worked, and the user saw "Windows says it
+// controls the Mac but the mouse does not go over" until a Mac->Windows reverse
+// session happened to thaw the pointer.  Recover unconditionally on launch and
+// on terminating signals.
+static void reverseCursorRecoverNow(void) {
+#ifndef REVERSEINPUT_TEST
+    reverseAllowBackgroundCursorHiding();
+    // Mouse-to-cursor association is the state that leaks if the process is
+    // killed while frozen: hardware movement and synthetic absolute moves stay
+    // detached, so a fresh Windows->Mac session cannot move the pointer until
+    // some later reverse thaw re-associates it.  Hide counts are per-connection
+    // and disappear with the process, so only re-association (idempotent) is
+    // needed here; never over-Show and risk unbalancing the hide counter.
+    CGAssociateMouseAndMouseCursorPosition(true);
+    CGAssociateMouseAndMouseCursorPosition(true); // flush at the current location
+    CGSetLocalEventsSuppressionInterval(0.0001);
+    atomic_store(&reverseCursorHidden, false);
+    atomic_store(&reverseCursorFrozen, false);
+    fprintf(stderr, "LB_CURSOR_RECOVER\n");
+    fflush(stderr);
+#endif
+}
+static void reverseCursorRestoreSignal(void) {
+#ifndef REVERSEINPUT_TEST
+    // Async-signal-friendly path: no dispatch_once / ObjC / allocation.
+    CGAssociateMouseAndMouseCursorPosition(true);
+#endif
+}
 
 // Queue the WindowServer work after the current tap callback returns.
 static void reverseCursorSetFrozen(BOOL frozen) {
