@@ -2,6 +2,18 @@
 
 本文件记录面向用户的改动。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布前先更新本文件。
 
+## [2.0.2] - 2026-12-27（空闲后首次控制鼠标不过去 / 设备页去重）
+
+### 修复
+- **空闲后首次控制失效**：Windows 每次进入前向控制前刷新低级键鼠钩子，并延迟到回调外安装，避免“键盘钩子还在、鼠标钩子已失效”导致键盘能过、鼠标不过；Mac 在 Windows→Mac 前向控制入口、屏幕唤醒和长时间无输入后的首个 HID 事件时，异步恢复鼠标关联并配平自己的光标隐藏计数。新增日志 `LB_CURSOR_ENSURE`、`LB_CURSOR_IDLE_RECOVER`、`LB_FWD_M`、`input hooks refreshed`、`fwd M tx`。
+- **UI 去重**：两端设备页保留高亮状态图标按钮，移除重复的文本剪贴板、文件剪贴板、边缘进入、允许对端控制、允许共享、反转滚轮与快捷键映射行；Windows 设备页只保留「键鼠控制」状态与「鼠标速度」两行。Mac「操作提示」移到「更多」菜单；Mac「更多」中移除重复的 Control→Win 项，「按键」页保留；Windows 快捷键入口统一保留在「按键」页。
+- 说明：Mac 设备页不再显示独立开关行，功能仍由图标按钮/「更多」菜单/「文件」页管理；偏好持久化键名不变。
+
+### 验证
+- Windows：`Build.cmd` 55 OK + `REVERSE INPUT TESTS PASSED`（新增「设备页重复项与快捷键行已移除」检查）；F9 进入前向控制时 trace 出现 `input hooks refreshed`。
+- macOS：`shortcuts` 通过 + `PASS reverse input: 723 checks, 0 failures`；前向入口日志 `LB_CURSOR_ENSURE` + `LB_FWD_ENTER`；离屏截图确认设备页只保留图标行与菜单入口。
+- 版本 2.0.2；两端都更新。
+
 ## [2.0.1] - 2026-12-27（Windows → Mac 小键盘 / Insert / Print Screen / Num Lock）
 
 ### 修复

@@ -497,7 +497,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="6" rx="1.6"/><rect x="13" y="13" width="8" height="6" rx="1.6"/><path d="M11 8h2.6a2 2 0 0 1 2 2v3"/></svg></div>
       <div class="bt">
-        <div class="bn">LinkBridge<span class="ver">v2.0.1</span></div>
+        <div class="bn">LinkBridge<span class="ver">v2.0.2</span></div>
         <div class="bs" id="topState">正在检测对拷线…</div>
       </div>
     </div>
@@ -620,37 +620,9 @@ details.adv[open] .chev{transform:rotate(180deg)}
               <span class="cl">键鼠控制</span><span class="cv" id="capKey">未接管</span>
             </div>
             <div class="crow">
-              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10M7 14h6"/></svg></span>
-              <span class="cl">文本剪贴板同步</span><button class="switch" data-set="sync" role="switch" aria-checked="false" aria-label="文本剪贴板同步"></button>
-            </div>
-            <div class="crow">
-              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/></svg></span>
-              <span class="cl">文件剪贴板复制粘贴</span><button class="switch" data-set="fileSync" role="switch" aria-checked="false" aria-label="文件剪贴板"></button>
-            </div>
-            <div class="crow">
-              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg></span>
-              <span class="cl">边缘进入自动跨屏</span><button class="switch" data-set="edge" role="switch" aria-checked="true" aria-label="边缘进入"></button>
-            </div>
-            <div class="crow">
-              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h7M14 12h7"/><path d="M10 8l4 4-4 4"/></svg></span>
-              <span class="cl">允许对端控制本机键鼠</span><button class="switch" data-set="allowRemote" role="switch" aria-checked="false" aria-label="允许对端控制本机键鼠"></button>
-            </div>
-            <div class="crow">
-              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 14l2 2 4-4"/></svg></span>
-              <span class="cl">允许对端访问我的共享</span><button class="switch" data-set="allowFiles" role="switch" aria-checked="true" aria-label="允许对端访问共享"></button>
-            </div>
-            <div class="crow">
               <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 15.5 2"/><path d="M12 14l4-4"/></svg></span>
               <span class="cl">鼠标速度</span>
               <div class="stepper"><button id="gainDown" aria-label="减慢">−</button><span id="gainText">100%</span><button id="gainUp" aria-label="加快">＋</button></div>
-            </div>
-            <div class="crow">
-              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3M9.5 11.5h5"/></svg></span>
-              <span class="cl">反转跨屏滚轮方向</span><button class="switch" data-set="invertWheel" role="switch" aria-checked="false" aria-label="反转跨屏滚轮方向"></button>
-            </div>
-            <div class="crow">
-              <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/></svg></span>
-              <span class="cl">快捷键映射</span><span class="cv" id="capKeys" title="">Windows 习惯</span><button class="editbtn" id="keymapBtn">编辑</button>
             </div>
           </div>
         </div>
@@ -802,7 +774,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
           <div style="margin-top:4px">
             <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span>连接只经过 USB 直连，不经过局域网或云端；当前未加密，请只连接可信设备。</span></div>
             <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span>控制 Mac 键鼠：需在 Mac 的 系统设置 → 隐私与安全性 → 辅助功能 / 输入监控 中允许 LinkBridge，并在 Mac 窗口按引导授权；之后按 F9 或将鼠标移到进入边缘即可切换。</span></div>
-            <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span>对端只能访问你在「文件」中选择的共享目录；关闭「允许对端访问我的共享」会立即撤销访问。收件箱位于「文档/LinkBridge」。</span></div>
+            <div class="guide"><span class="gic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2 2 0 0 1 5 5.5h3.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span>对端只能访问你在「文件」中选择的共享目录；设备页的「共享」图标关闭后会立即撤销访问。收件箱位于「文档/LinkBridge」。</span></div>
           </div>
         </div>
 
@@ -1028,7 +1000,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
   /* ---------- buttons & switches ---------- */
   $('controlBtn').onclick=function(){send('control',null);};
   $('retryBtn').onclick=function(){send('retry',null);};
-  if($('keymapBtn'))$('keymapBtn').onclick=function(){switchPage('key');};
+
   $('shareBtn').onclick=function(){send('share',null);};
   $('unshareBtn').onclick=function(){send('unshare',null);};
   $('upBtn').onclick=function(){send('up',null);};
@@ -1074,24 +1046,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
   $('dropzone').addEventListener('dragleave',function(e){e.preventDefault();$('dropzone').classList.remove('over');});
   $('dropzone').addEventListener('drop',function(e){e.preventDefault();$('dropzone').classList.remove('over');});
 
-  var SWITCH_KEYS=['sync','fileSync','edge','allowRemote','allowFiles','invertWheel'];
-  Array.prototype.forEach.call(document.querySelectorAll('.switch[data-set]'),function(el){
-    el.onclick=function(){
-      var on=!el.classList.contains('on');
-      el.classList.toggle('on',on);
-      el.setAttribute('aria-checked',on?'true':'false');
-      send('toggle',{key:el.getAttribute('data-set'),on:on});
-    };
-  });
-  function toggleSync(o){
-    SWITCH_KEYS.forEach(function(key){
-      var el=document.querySelector('.switch[data-set="'+key+'"]');
-      if(!el)return;
-      var v=!!o[key];
-      el.classList.toggle('on',v);
-      el.setAttribute('aria-checked',v?'true':'false');
-    });
-  }
+
 
   /* ---------- wired-link onboarding ---------- */
   // These are the situations where a cable-specific product earns its keep:
@@ -1258,6 +1213,7 @@ details.adv[open] .chev{transform:rotate(180deg)}
   /* ---------- state from host ---------- */
   window.__state=function(s){
     lastState=s;
+    window.lastState=s;
     updateGuide(s);
     /* header */
     var ts=$('topState');ts.textContent=s.state||'';ts.title=s.state||'';
@@ -1299,11 +1255,9 @@ details.adv[open] .chev{transform:rotate(180deg)}
     /* capabilities */
     var ck=$('capKey');ck.textContent=s.capKey||'未接管';
     ck.className='cv'+(s.capKey&&s.capKey.indexOf('未接管')<0&&s.capKey.indexOf('等待')<0?' on':'');
-    $('capKeys').textContent=s.keymap||'Windows 习惯';
-    $('capKeys').title=s.keymap||'';
     if(window.renderKeymap)renderKeymap(s);
     $('gainText').textContent=s.gain+'%';
-    toggleSync(s);
+    if(window.updateStatIcons)window.updateStatIcons();
     var an=$('authNote');
     if(!s.ready){an.textContent='等待连接';an.className='subnote';}
     else if(s.peerAuthorized){an.textContent=s.peerFileClip?'对端已授权 · 权限正常':'对端已授权 · 文件剪贴板未开';an.className='subnote ok';}
@@ -1399,18 +1353,23 @@ details.adv[open] .chev{transform:rotate(180deg)}
 (function(){
   var row=document.getElementById('statRow'); if(!row) return;
   var map=[['sync','剪贴板'],['fileSync','文件'],['edge','跨屏'],['allowRemote','对端控'],['allowFiles','共享'],['invertWheel','滚轮']];
-  function sw(set){return document.querySelector('.switch[data-set="'+set+'"]');}
+  function stateOn(key){var s=window.lastState||{};return !!s[key];}
   function sync(){
     map.forEach(function(m){
-      var b=row.querySelector('[data-target="'+m[0]+'"]'),s=sw(m[0]); if(!b||!s)return;
-      var on=s.classList.contains('on')||s.getAttribute('aria-checked')==='true';
+      var b=row.querySelector('[data-target="'+m[0]+'"]'); if(!b)return;
+      var on=stateOn(m[0]);
       b.setAttribute('data-tone',on?'good':'off'); b.setAttribute('aria-pressed',on?'true':'false');
       b.title=m[1]+'：'+(on?'已开启 · 单击关闭':'已关闭 · 单击开启');
     });
   }
-  row.addEventListener('click',function(e){var b=e.target.closest('[data-target]');if(!b)return;var s=sw(b.getAttribute('data-target'));if(s){s.click();setTimeout(sync,80);}});
-  var mo=new MutationObserver(sync);
-  document.querySelectorAll('.switch').forEach(function(s){mo.observe(s,{attributes:true,attributeFilter:['class','aria-checked']});});
+  window.updateStatIcons=sync;
+  row.addEventListener('click',function(e){
+    var b=e.target.closest('[data-target]');if(!b)return;
+    var key=b.getAttribute('data-target');var on=stateOn(key);
+    var s=window.lastState||(window.lastState={});
+    s[key]=!on;sync();
+    if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage({type:'toggle',value:{key:key,on:!on}});
+  });
   setInterval(sync,600); sync();
 })();
 </script>

@@ -226,9 +226,13 @@ partial class Bridge {
     Console.WriteLine("OK Ctrl+1..4 page shortcuts are embedded");
     if(uiHtml.IndexOf("等待对端连接后即可发送")>=0||uiHtml.IndexOf("加入发送队列")<0||
        uiHtml.IndexOf("taskOpen")<0||uiHtml.IndexOf("打开位置")<0||
-       uiHtml.IndexOf("data-set=\"allowRemote\"")<0)
+       uiHtml.IndexOf("data-target=\"allowRemote\"")<0)
      throw new Exception("send entry points, open-location or remote-control action missing");
     Console.WriteLine("OK file send entry points queue while disconnected");
+    if(uiHtml.IndexOf("data-set=\"sync\"")>=0||uiHtml.IndexOf("id=\"keymapBtn\"")>=0||
+       uiHtml.IndexOf("id=\"capKeys\"")>=0||uiHtml.IndexOf("window.updateStatIcons")<0)
+     throw new Exception("device page still duplicates stat icons or shortcut entry");
+    Console.WriteLine("OK device page duplicates and shortcut row removed");
     if(Bridge.DataOps!="CFDEALJNGVUTOZ[]")throw new Exception("data-lane whitelist diverged from macOS");
     Console.WriteLine("OK data-lane opcode whitelist matches macOS");
     var otiProbe=OtiBridge.Probe();

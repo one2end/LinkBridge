@@ -66,6 +66,7 @@ static BOOL reverseCapsDown;
 static BOOL reverseCtrlWinDown;
 static int reverseModsSent;                  // last bits1..3 sent to Windows
 static double reverseLastSend;               // CFAbsoluteTime of the last i/n/o/v/j frame
+static double reverseLastTapEvent;           // systemUptime of the last real HID event
 
 static void reverseInputStopTap(void);
 
@@ -286,6 +287,29 @@ static void reverseCursorRecoverNow(void) {
     atomic_store(&reverseCursorFrozen, false);
     fprintf(stderr, "LB_CURSOR_RECOVER\n");
     fflush(stderr);
+#endif
+}
+// Re-associate outside reverse control without changing reverseActive.  This
+// covers a pointer left detached by the WindowServer after sleep/idle while
+// the process is still alive.  Unlike startup recovery we may have an
+// outstanding CGDisplayHideCursor from our own reverse session, so balance it
+// before forcing the association.  Never call while reverseActive is true.
+static void reverseCursorEnsureAssociated(void) {
+#ifndef REVERSEINPUT_TEST
+    if (atomic_load(&reverseActive)) return;
+    BOOL showed=atomic_exchange(&reverseCursorHidden,false);
+    CGAssociateMouseAndMouseCursorPosition(true);
+    CGAssociateMouseAndMouseCursorPosition(true);
+    CGSetLocalEventsSuppressionInterval(0.0001);
+    atomic_store(&reverseCursorFrozen,false);
+    // ShowCursor is WindowServer IPC; never call it from the event tap
+    // callback or a USB thread.  Association itself is safe here (the forward
+    // entry already calls it from the USB receive thread).
+    if (showed) dispatch_async(dispatch_get_main_queue(), ^{ CGDisplayShowCursor(CGMainDisplayID()); });
+    fprintf(stderr,"LB_CURSOR_ENSURE show=%d\n",showed?1:0);
+    fflush(stderr);
+#else
+    reverseTestCursorFreeze(NO);
 #endif
 }
 static void reverseCursorRestoreSignal(void) {
@@ -578,6 +602,19 @@ static CGEventRef reverseInputCallback(CGEventTapProxy proxy, CGEventType type,
         if(type==kCGEventScrollWheel)atomic_fetch_add(&reverseStats.wheelLoopback,1);
         return event;
     }
+    double idleNow=NSProcessInfo.processInfo.systemUptime;
+    if(reverseLastTapEvent>0&&idleNow-reverseLastTapEvent>30.0&&
+       atomic_load(&ready)&&atomic_load(&connected)&&!atomic_load(&reverseActive)){
+        double idleGap=idleNow-reverseLastTapEvent;
+        // WindowServer work must run after this tap callback returns.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if(atomic_load(&reverseActive))return;
+            fprintf(stderr,"LB_CURSOR_IDLE_RECOVER gap=%.1f\n",idleGap);
+            fflush(stderr);
+            reverseCursorEnsureAssociated();
+        });
+    }
+    reverseLastTapEvent=idleNow;
     if(atomic_load(&control)&&type==kCGEventKeyUp&&reverseF9Down&&
        CGEventGetIntegerValueField(event,kCGKeyboardEventKeycode)==LB_REVERSE_F9_KEYCODE){
         reverseF9Down=NO;return NULL;
@@ -835,6 +872,7 @@ static BOOL reverseInputCreateTap(void) {
     CGEventTapEnable(tap, true);
     reverseTap = tap;
     reverseTapSource = source;
+    reverseLastTapEvent = NSProcessInfo.processInfo.systemUptime;
 
     // Minimise the post-warp local-event suppression window as well.
     CGEventSourceRef sourceState = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);

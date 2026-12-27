@@ -19,7 +19,7 @@ static CGRect screen;
 static atomic_bool failed,connected,ready,cancelSend;
 #define DATAOPS "CFDEALJNGVUTOZ[]"
 static atomic_bool fileEnabled,peerFiles;
-static NSSwitch *fileBox;
+
 static NSTextField *linkState;
 static _Atomic(double) last;
 static atomic_int cookie,remote;
@@ -39,9 +39,10 @@ static NSButton *retryButton;
 static BOOL occupied;
 static NSPanel *hud;
 static NSUInteger noticeID;
-static NSSwitch *syncBox;
+
 static NSInteger change;
 static _Atomic(BOOL) control;
+static int forwardMSamples;
 static BOOL busy,buttons[3],keys[128];
 static CGEventFlags flags;
 static CGPoint pos;
@@ -397,11 +398,10 @@ static BOOL enterForwardControl(Packet b,BOOL reply){
  int s=(b.x>>16)&3,h=b.x&65535;
  if(h<1||b.y<0||b.y>=h)return NO;
  side=s;scale=r.size.height/h;
- wheelRemainder=0;control=YES;reverseInputExit(YES); // leaving Mac→Windows reverse control first (mutual exclusion)
+ wheelRemainder=0;control=YES;forwardMSamples=0;reverseInputExit(YES); // leaving Mac→Windows reverse control first (mutual exclusion)
  pos=s<2?CGPointMake(s==0?24:r.size.width-24,b.y*scale):CGPointMake(b.y*r.size.width/h,s==2?r.size.height-24:24);
  if(status)note(session.peerName.length?[NSString stringWithFormat:@"%@ 正在控制本机 · F9 收回",session.peerName]:@"Windows 正在控制本机 · F9 收回");
- CGSetLocalEventsSuppressionInterval(0.0001);
- CGAssociateMouseAndMouseCursorPosition(true);
+ reverseCursorEnsureAssociated();
  CGError fw=CGWarpMouseCursorPosition(pos);
  fprintf(stderr,"LB_FWD_ENTER side=%d h=%d y=%d pos=(%.1f,%.1f) warp=%d\n",s,h,b.y,pos.x,pos.y,(int)fw);fflush(stderr);
 
@@ -453,6 +453,7 @@ static void handle(Packet b){
    releaseInput();writeUSB(packet('R',y,0,NULL,0));return;
   }
   pos.x=MAX(0,MIN(pos.x,r.size.width-1));pos.y=MAX(0,MIN(pos.y,r.size.height-1));
+  if(forwardMSamples<3){forwardMSamples++;fprintf(stderr,"LB_FWD_M n=%d d=(%d,%d) pos=(%.1f,%.1f)\n",forwardMSamples,b.x,b.y,pos.x,pos.y);fflush(stderr);}
   if(hypot(pos.x-clickOrigin.x,pos.y-clickOrigin.y)>4)lastButton=-1;
   post(CGEventCreateMouseEvent(NULL,buttons[0]?6:buttons[1]?7:buttons[2]?27:5,pos,buttons[1]?1:buttons[2]?2:0));break;
  case 'B':if(b.x>=513&&b.x<=520&&(b.x-513)%3<2)button((b.x-513)/3,(b.x-513)%3==0);break;
@@ -525,7 +526,7 @@ static BOOL handleSession(Packet b){
     BOOL restored=recovering;recovering=NO;
     linkState.textColor=NSColor.systemGreenColor;
     guide.stringValue=authorized?@"键鼠已授权":@"请在系统设置中允许 LinkBridge 使用辅助功能";
-    status.hidden=!tips.state;
+    status.hidden=!lbShowTips;
     change=NSPasteboard.generalPasteboard.changeCount;
     linkState.stringValue=authorized?@"已连接 Windows":@"文件已连接，键鼠待授权";browse();if(restored)notice(authorized?@"已恢复连接 · 键鼠与文件通道就绪":@"文件连接已恢复 · 键鼠待授权",YES);else note(@"USB 已连接");
    });
@@ -585,7 +586,7 @@ static void receive(int inEP){
   if(b.op==']'){
    NSArray *items=copied.copy;copied=nil;
    if(items.count)dispatch_async(dispatch_get_main_queue(),^{
-    if(!fileBox.state)return;
+    if(!lbFileClip)return;
     NSPasteboard *p=NSPasteboard.generalPasteboard;[p clearContents];
     BOOL ok=[p writeObjects:items];change=p.changeCount;
     note(ok?@"文件已就绪 · 在 Finder 按 Ctrl+V 或 ⌘V":@"请从收件箱打开文件");
@@ -620,7 +621,7 @@ static void receive(int inEP){
    if(b.y){
     NSString *s=[[NSString alloc]initWithData:text encoding:NSUTF8StringEncoding];
     dispatch_async(dispatch_get_main_queue(),^{
-     if(s.length&&syncBox.state==NSControlStateValueOn){
+     if(s.length&&lbTextSync){
       NSPasteboard *p=NSPasteboard.generalPasteboard;
       [p clearContents];[p setString:s forType:NSPasteboardTypeString];change=p.changeCount;note(@"已同步 Windows 文本");
      }
@@ -753,18 +754,24 @@ static void receive(int inEP){
 -(void)statIcon:(id)sender{
  NSInteger i=((NSView*)sender).tag;
  switch(i){
-  case 0:syncBox.state=syncBox.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleTextSync:syncBox];break;
-  case 1:fileBox.state=fileBox.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleFileClip:fileBox];break;
-  case 2:lbEdgeSwitch.state=lbEdgeSwitch.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleEdge:lbEdgeSwitch];break;
-  case 3:lbAllowSwitch.state=lbAllowSwitch.state==NSControlStateValueOn?NSControlStateValueOff:NSControlStateValueOn;[self toggleControlAllowed:lbAllowSwitch];break;
+  case 0:[self toggleTextSync:nil];break;
+  case 1:[self toggleFileClip:nil];break;
+  case 2:[self toggleEdge:nil];break;
+  case 3:[self toggleControlAllowed:nil];break;
   case 4:lbSelectPage(1);break;
   case 5:note(@"Windows 滚轮方向在「更多 → Windows 鼠标滚轮」设置");break;
  }
  if(i!=4)refreshBrowserChrome();
 }
- -(void)toggleTips:(id)sender{status.hidden=!tips.state;if(status.hidden)[hud orderOut:nil];[NSUserDefaults.standardUserDefaults setBool:status.hidden forKey:@"quiet"];}
- -(void)toggleTextSync:(id)sender{[NSUserDefaults.standardUserDefaults setBool:syncBox.state==NSControlStateValueOn forKey:@"textSync"];refreshBrowserChrome();}
- -(void)toggleFileClip:(id)sender{[NSUserDefaults.standardUserDefaults setBool:fileBox.state==NSControlStateValueOn forKey:@"fileSync"];refreshBrowserChrome();}
+ -(void)toggleTips:(id)sender{
+  lbShowTips=!lbShowTips;
+  status.hidden=!lbShowTips;
+  if(status.hidden)[hud orderOut:nil];
+  [NSUserDefaults.standardUserDefaults setBool:!lbShowTips forKey:@"quiet"];
+  refreshBrowserChrome();
+ }
+ -(void)toggleTextSync:(id)sender{lbTextSync=!lbTextSync;[NSUserDefaults.standardUserDefaults setBool:lbTextSync forKey:@"textSync"];refreshBrowserChrome();}
+ -(void)toggleFileClip:(id)sender{lbFileClip=!lbFileClip;atomic_store(&fileEnabled,lbFileClip);[NSUserDefaults.standardUserDefaults setBool:lbFileClip forKey:@"fileSync"];refreshBrowserChrome();}
 -(void)toggleEdge:(id)sender{
  BOOL on=[sender isKindOfClass:NSSwitch.class]?((NSSwitch*)sender).state==NSControlStateValueOn:!atomic_load(&reverseEdgeEnabled);
  atomic_store(&reverseEdgeEnabled,on);
@@ -776,7 +783,7 @@ static void receive(int inEP){
  allowControl=!allowControl;
  [NSUserDefaults.standardUserDefaults setBool:allowControl forKey:@"allowRemoteControl"];
  if(sender)[sender setState:allowControl?NSControlStateValueOn:NSControlStateValueOff];
- if(lbAllowSwitch)lbAllowSwitch.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
+
  if(lbAllowItem)lbAllowItem.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
  if(!allowControl){
   @synchronized(eventLock){if(control)releaseInput();}
@@ -793,7 +800,7 @@ static void receive(int inEP){
  if([sender isKindOfClass:NSMenuItem.class])
   ((NSMenuItem*)sender).state=on?NSControlStateValueOn:NSControlStateValueOff;
  if(lbCtrlSwitch)lbCtrlSwitch.state=on?NSControlStateValueOn:NSControlStateValueOff;
- if(lbCtrlItem)lbCtrlItem.state=on?NSControlStateValueOn:NSControlStateValueOff;
+
  note(on?@"Control 键现在发送 Windows 键":@"Control 键恢复为 Ctrl");
  refreshBrowserChrome();
 }
@@ -891,6 +898,14 @@ int main(int argc,char **argv){@autoreleasepool{
   lbActivity=[NSProcessInfo.processInfo beginActivityWithOptions:
     (NSActivityUserInitiatedAllowingIdleSystemSleep|NSActivityLatencyCritical) reason:@"USB link input and heartbeat"];
   reverseCursorRecoverNow();
+  void (^lbScreenWake)(NSNotification *n)=^(NSNotification *note){
+   (void)note;
+   if(atomic_load(&reverseActive))return;
+   fprintf(stderr,"LB_CURSOR_WAKE\n");fflush(stderr);
+   reverseCursorEnsureAssociated();
+  };
+  [[NSWorkspace sharedWorkspace].notificationCenter addObserverForName:NSWorkspaceScreensDidWakeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:lbScreenWake];
+  [[NSWorkspace sharedWorkspace].notificationCenter addObserverForName:NSWorkspaceDidWakeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:lbScreenWake];
   id ctrlWinPref=[NSUserDefaults.standardUserDefaults objectForKey:@"ctrlAsWinKey"];
   atomic_store(&reverseCtrlToWin,ctrlWinPref?[ctrlWinPref boolValue]:YES);
   id edgePref=[NSUserDefaults.standardUserDefaults objectForKey:@"edgeEntry"];
@@ -1052,10 +1067,10 @@ int main(int argc,char **argv){@autoreleasepool{
   if(connected&&!ready&&now()-handshakeStart>10){fail(@"文件通道握手超时");return;}
   if(testMode)return;
   NSPasteboard *p=NSPasteboard.generalPasteboard;
-  if(fileEnabled!=(fileBox.state==1)){fileEnabled=fileBox.state==1;change=p.changeCount;}
+  if(fileEnabled!=lbFileClip){atomic_store(&fileEnabled,lbFileClip);change=p.changeCount;}
   if(change==p.changeCount)return;
   change=p.changeCount;
-  if(!ready||(!syncBox.state&&!fileEnabled))return;
+  if(!ready||(!lbTextSync&&!fileEnabled))return;
   NSDictionary *opts=@{NSPasteboardURLReadingFileURLsOnlyKey:@YES};
   if([p canReadObjectForClasses:@[NSURL.class] options:opts]){
    if(!fileEnabled)return;
@@ -1064,7 +1079,7 @@ int main(int argc,char **argv){@autoreleasepool{
    if(urls.count)sendBatch(urls,0,YES);
    return;
   }
-  if(!syncBox.state)return;
+  if(!lbTextSync)return;
   NSData *d=[[p stringForType:NSPasteboardTypeString] dataUsingEncoding:NSUTF8StringEncoding];
   if(d.length>1048576){note(@"文本超过 1 MiB");return;}
   dispatch_async(upload,^{

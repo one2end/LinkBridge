@@ -5,7 +5,7 @@ static NSBox *transferBox;
 static NSTextField *emptyFiles;
 static NSTextField *folderLabel,*remoteLabel,*progressLabel;
 static NSProgressIndicator *meter;
-static NSSwitch *tips;
+static BOOL lbTextSync=YES,lbFileClip=NO,lbShowTips=YES;
 static NSTableView *table;
 static NSMutableArray<NSDictionary*> *rows,*trail;
 static NSMutableDictionary<NSNumber*,NSURL*> *grants;
@@ -216,8 +216,8 @@ static NSArray<NSString*> *lbStatTitles;
 static NSBox *lbPill;
 static NSTextField *lbPillText;
 static NSButton *lbStatIcons[6];
-static NSSwitch *lbAllowSwitch,*lbCtrlSwitch,*lbEdgeSwitch;
-static NSMenuItem *lbAllowItem,*lbCtrlItem;
+static NSSwitch *lbCtrlSwitch;
+static NSMenuItem *lbAllowItem,*lbTipsItem;
 static NSTextField *lbShareTag,*lbDiagState,*lbDiagKey,*lbDiagClip,*lbDiagFile;
 static NSTextField *lbAXState,*lbListenState,*lbDiagDetail,*lbDiagEvents;
 static NSMutableArray<NSDictionary*> *lbEvents;
@@ -317,19 +317,17 @@ static void refreshBrowserChrome(void){
  lbPillText.textColor=tone;
  lbPill.fillColor=[tone colorWithAlphaComponent:0.10];lbPill.borderColor=[tone colorWithAlphaComponent:0.32];
  BOOL tones[6]={
-  syncBox.state==NSControlStateValueOn,
-  fileBox.state==NSControlStateValueOn,
+  lbTextSync,
+  lbFileClip,
   atomic_load(&reverseEdgeEnabled),
   allowControl,
   shared!=nil,
   ready
  };
  for(NSInteger i=0;i<6;i++)lbStyleStat(i,tones[i]);
- if(lbAllowSwitch)lbAllowSwitch.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
  if(lbAllowItem)lbAllowItem.state=allowControl?NSControlStateValueOn:NSControlStateValueOff;
  if(lbCtrlSwitch)lbCtrlSwitch.state=atomic_load(&reverseCtrlToWin)?NSControlStateValueOn:NSControlStateValueOff;
- if(lbCtrlItem)lbCtrlItem.state=atomic_load(&reverseCtrlToWin)?NSControlStateValueOn:NSControlStateValueOff;
- if(lbEdgeSwitch)lbEdgeSwitch.state=atomic_load(&reverseEdgeEnabled)?NSControlStateValueOn:NSControlStateValueOff;
+ if(lbTipsItem)lbTipsItem.state=lbShowTips?NSControlStateValueOn:NSControlStateValueOff;
  if(lbShareTag){
   lbShareTag.stringValue=shared?@"共享中":@"未共享";
   lbShareTag.textColor=shared?lbOk():lbMuted();
@@ -343,7 +341,7 @@ static void refreshBrowserChrome(void){
   lbDiagState.stringValue=state;lbDiagState.textColor=stateTone;
   lbDiagKey.stringValue=control?@"对端控制本机":atomic_load(&reverseActive)?@"本机控制对端":!authorized?@"未授权":!CGPreflightListenEventAccess()?@"待授权":allowControl?@"待命":@"已禁止";
   lbDiagKey.textColor=(control||atomic_load(&reverseActive))?lbAccent2():(authorized&&allowControl&&CGPreflightListenEventAccess())?lbInk():lbWarn();
-  BOOL textOn=syncBox.state==NSControlStateValueOn,fileOn=fileBox.state==NSControlStateValueOn;
+  BOOL textOn=lbTextSync,fileOn=lbFileClip;
   lbDiagClip.stringValue=textOn&&fileOn?@"文本 + 文件":textOn?@"文本":fileOn?@"文件":@"已关闭";
   lbDiagFile.stringValue=ready?@"已就绪":@"未连接";
   lbDiagFile.textColor=ready?lbOk():lbMuted();
@@ -402,12 +400,12 @@ static void lbBuildDevicePage(NSView *p,NSView *v){
  lbText(p,@"共享与控制",NSMakeRect(30,368,200,16),11.5,NSFontWeightMedium,lbMuted());
  NSTextField *trust=lbText(p,@"仅连接可信设备",NSMakeRect(444,368,200,16),10.5,NSFontWeightRegular,lbFaint());
  trust.alignment=NSTextAlignmentRight;
- lbInset(p,NSMakeRect(30,300,614,56));
+ lbInset(p,NSMakeRect(30,250,614,56));
  lbStatTitles=@[@"剪贴板",@"文件",@"跨屏",@"对端控",@"共享",@"滚轮"];
  NSArray<NSString*> *symbols=@[@"doc.on.clipboard",@"doc.on.doc",@"arrow.left.arrow.right",@"hand.raised",@"folder",@"arrow.up.arrow.down"];
  NSArray<NSString*> *statTips=@[@"单击：切换文本剪贴板同步",@"单击：切换文件剪贴板",@"单击：切换边缘进入跨屏",@"单击：允许或禁止对端控制本机",@"单击：前往「文件」页管理共享",@"单击：查看 Windows 滚轮设置"];
  for(NSInteger i=0;i<6;i++){
-  NSButton *b=[[NSButton alloc]initWithFrame:NSMakeRect(34+i*101.3,303,98,50)];
+  NSButton *b=[[NSButton alloc]initWithFrame:NSMakeRect(34+i*101.3,253,98,50)];
   b.bordered=NO;b.bezelStyle=NSBezelStyleRegularSquare;
   NSImage *img=[NSImage imageWithSystemSymbolName:symbols[i] accessibilityDescription:lbStatTitles[i]];
   img.template=YES;b.image=img;b.imagePosition=NSImageAbove;b.imageHugsTitle=YES;
@@ -417,25 +415,15 @@ static void lbBuildDevicePage(NSView *p,NSView *v){
   b.target=v;b.action=@selector(statIcon:);b.tag=i;b.toolTip=statTips[i];
   [p addSubview:b];lbStatIcons[i]=b;
  }
+ lbText(p,@"单击图标切换；高亮表示已开启",NSMakeRect(30,334,614,16),10.5,NSFontWeightRegular,lbFaint());
  id textPref=[NSUserDefaults.standardUserDefaults objectForKey:@"textSync"];
  id filePref=[NSUserDefaults.standardUserDefaults objectForKey:@"fileSync"];
- id edgePref=[NSUserDefaults.standardUserDefaults objectForKey:@"edgeEntry"];
- syncBox=lbSwitch(p,@selector(toggleTextSync:),NSMakeRect(606,259,38,22),textPref?![textPref boolValue]:YES,@"文本剪贴板同步");
- fileBox=lbSwitch(p,@selector(toggleFileClip:),NSMakeRect(606,227,38,22),filePref?[filePref boolValue]:NO,@"两端都开启后，可复制和粘贴文件");
- lbEdgeSwitch=lbSwitch(p,@selector(toggleEdge:),NSMakeRect(606,195,38,22),edgePref?[edgePref boolValue]:YES,@"鼠标移到共享屏幕边缘时自动进入对端");
- lbAllowSwitch=lbSwitch(p,@selector(toggleControlAllowed:),NSMakeRect(606,163,38,22),allowControl,@"允许对端控制本机键鼠");
+ lbTextSync=textPref?![textPref boolValue]:YES;
+ lbFileClip=filePref?[filePref boolValue]:NO;
+ atomic_store(&fileEnabled,lbFileClip);
  BOOL quiet=[NSUserDefaults.standardUserDefaults boolForKey:@"quiet"];
- tips=lbSwitch(p,@selector(toggleTips:),NSMakeRect(606,131,38,22),!quiet,@"显示窗口底部的操作提示");
- lbText(p,@"文本剪贴板同步",NSMakeRect(30,263,550,18),12.5,NSFontWeightRegular,lbInk2());
- lbHairline(p,NSMakeRect(30,254,614,1));
- lbText(p,@"文件剪贴板复制粘贴",NSMakeRect(30,231,550,18),12.5,NSFontWeightRegular,lbInk2());
- lbHairline(p,NSMakeRect(30,222,614,1));
- lbText(p,@"边缘进入自动跨屏",NSMakeRect(30,199,550,18),12.5,NSFontWeightRegular,lbInk2());
- lbHairline(p,NSMakeRect(30,190,614,1));
- lbText(p,@"允许对端控制本机键鼠",NSMakeRect(30,167,550,18),12.5,NSFontWeightRegular,lbInk2());
- lbHairline(p,NSMakeRect(30,158,614,1));
- lbText(p,@"操作提示",NSMakeRect(30,135,550,18),12.5,NSFontWeightRegular,lbInk2());
- lbText(p,@"共享目录在「文件」页设置；滚轮方向在「更多」菜单设置；连接时阻止 Mac 空闲睡眠。",NSMakeRect(30,110,614,16),10.5,NSFontWeightRegular,lbFaint());
+ lbShowTips=!quiet;
+ lbWrap(p,@"共享目录在「文件」页设置；滚轮方向、操作提示可在「更多」菜单调整；连接时阻止 Mac 空闲睡眠。",NSMakeRect(30,150,614,34),10.5,NSFontWeightRegular,lbFaint());
 
  lbCard(p,NSMakeRect(16,14,642,78));
  lbText(p,@"直连提示",NSMakeRect(30,70,120,16),11.5,NSFontWeightMedium,lbMuted());
@@ -594,8 +582,9 @@ static void setupBrowser(NSView *v){
  [more.menu addItemWithTitle:@"打开输入监控权限…" action:@selector(permissionInput:) keyEquivalent:@""].target=v;
  [more.menu addItemWithTitle:@"重新检测权限" action:@selector(checkAccess:) keyEquivalent:@""].target=v;
  [more.menu addItem:NSMenuItem.separatorItem];
- lbCtrlItem=[more.menu addItemWithTitle:@"Control 键作为 Windows 键（Win）" action:@selector(toggleCtrlAsWin:) keyEquivalent:@""];
- lbCtrlItem.target=v;lbCtrlItem.state=atomic_load(&reverseCtrlToWin)?NSControlStateValueOn:NSControlStateValueOff;
+
+ lbTipsItem=[more.menu addItemWithTitle:@"显示操作提示" action:@selector(toggleTips:) keyEquivalent:@""];
+ lbTipsItem.target=v;lbTipsItem.state=lbShowTips?NSControlStateValueOn:NSControlStateValueOff;
  NSMenuItem *wheelItem=[more.menu addItemWithTitle:@"Windows 鼠标滚轮" action:nil keyEquivalent:@""];
  wheelMenu=[[NSMenu alloc]initWithTitle:@"Windows 鼠标滚轮"];wheelItem.submenu=wheelMenu;
  for(NSString *title in @[@"自动（识别 Mos）",@"原始方向",@"反转方向"]){
@@ -647,7 +636,7 @@ static void setupBrowser(NSView *v){
 
  // Always-visible operation hint (shown only while "操作提示" is on)
  status=lbText(v,@"双击文件下载，双击文件夹打开",NSMakeRect(16,9,642,20),11.5,NSFontWeightRegular,lbMuted());
- status.hidden=!tips.state;
+ status.hidden=!lbShowTips;
  change=NSPasteboard.generalPasteboard.changeCount;
  refreshBrowserChrome();
 }

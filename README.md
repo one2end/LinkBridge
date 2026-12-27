@@ -1,9 +1,10 @@
-# LinkBridge 2.0.1
+# LinkBridge 2.0.2
 
 通过 USB 对拷线在 Windows 与 macOS 之间、以及两台 Windows 之间共享键鼠、剪贴板和文件。仅连接可信设备。
 
 [下载最新版本](https://github.com/one2end/LinkBridge/releases/latest) · [迭代计划](docs/迭代计划.md) · [发布流程](docs/发布流程.md) · [验收与验证记录](docs/验收与验证记录.md) · [更新日志](CHANGELOG.md)
 
+**2.0.2 修复（空闲后首次键鼠控制 + 设备页去重）**：(1) 空闲一段时间后第一次控制对端时键盘已过去但鼠标不过去：Mac 在进入 Windows→Mac 前向控制、屏幕唤醒以及长时间无输入后的第一个事件时，会显式恢复鼠标与光标的关联（并配平自己的隐藏计数）；Windows 在每次进入控制前重新安装低级键鼠钩子，避免空闲后仅鼠标钩子失效、键盘仍正常。诊断日志新增 `LB_CURSOR_ENSURE`、`LB_CURSOR_IDLE_RECOVER`、`LB_FWD_M` 和 Windows `input hooks refreshed` / `fwd M tx`。(2) 两端设备页去重：保留高亮状态图标按钮，移除重复的文本/文件剪贴板、边缘进入、允许对端控制、共享访问、反转滚轮和快捷键映射行；Windows 仅保留「键鼠控制」状态和「鼠标速度」两行。Mac「操作提示」移到「更多」菜单，More 中不再重复 Control→Win 快捷键项（「按键」页保留）。两端都更新到 2.0.2。
 **2.0.1 更新（Windows → Mac 按键补齐）**：Windows 键盘的数字小键盘（0–9、乘/加/减/除、小数点/分隔符）、`Insert`、`Print Screen`、`Num Lock` 现在能正常映射到 Mac（数字小键盘、Help、F13、Clear）；此前这些键会被静默丢弃。小键盘 Enter 仍与主 Enter 同为 `Return`（协议未携带扩展键标志）。本版同时包含 2.0.0 的稳定性与页签快捷键改动；两端都更新到 2.0.1。
 **2.0.0 更新（稳定版收口）**：在 1.8.0 的 Mac 断连修复之上，Windows 端在 USB 会话期间也同样阻止空闲系统睡眠（显示器仍可休眠，手动睡眠仍会断开），避免任一端自动睡眠导致对拷线断电重连；两端新增页签键盘快捷键（Windows `Ctrl+1/2/3/4`、Mac `⌘1/2/3/4` 切换设备 / 文件 / 按键 / 诊断；键鼠控制对方或被控制时自动停用，避免抢占远端按键）。本版包含 1.8.0 的 Mac 空闲睡眠修复、心跳移出主线程、USB 瞬断容忍、对端待授权引导和项目清理；两端都更新到 2.0.0。
 **1.8.0 修复（Mac 断连：空闲睡眠 / App Nap 与 USB 瞬断）**：(1) macOS 在连接期间持有 `PreventUserIdleSystemSleep`，避免系统空闲睡眠导致 USB 对端口休眠、重新枚举和 50 秒级反复断连；合盖或手动睡眠仍会断开，退出 LinkBridge 后恢复正常睡眠。(2) Mac 心跳从主线程 `NSTimer` 改为独立 GCD 定时队列（300 ms），并退出 App Nap（`NSProcessInfo` 活动 + `NSAppSleepDisabled`），菜单、文件面板、窗口隐藏不再拖延心跳。(3) Mac 心跳写入遇到 TIMEOUT/IO/OTHER 不再立刻断开，读线程对瞬时 IO/OTHER 最多尝试 3 次；Windows 键鼠写入遇到 `ERROR_SEM_TIMEOUT(121)` 重试同一帧，最多 4 次尝试（约 2.6 s）后才判失败；修复重启后「允许对端控制本机」偏好未加载的问题。(4) Windows 在已握手但 Mac 尚未授权时显示「对端待授权」引导。两端都更新到 1.8.0。

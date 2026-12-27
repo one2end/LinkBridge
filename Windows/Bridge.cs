@@ -47,6 +47,7 @@ partial class Bridge:Form {
  bool busy;
  long edgeBlockedUntil;
  int forwardEpoch;
+ int forwardMSamples;
  static Rectangle InputScreen(){return Screen.PrimaryScreen.Bounds;}
  static long InputStamp(){return System.Diagnostics.Stopwatch.GetTimestamp();}
  void BlockEdge(){
@@ -542,7 +543,7 @@ partial class Bridge:Form {
    Cursor.Position=center;Trace("forward accept park unstable; entering active for hook repark");
   }
   role.Phase=LinkPhase.Active;
-  Interlocked.Increment(ref forwardEpoch);active=true;
+  Interlocked.Increment(ref forwardEpoch);active=true;forwardMSamples=0;
   // The peer already entered control when it accepted `1`; only sync gain.
   Send('S',(int)gain.Value);
   Note("正在控制 "+(role.PeerName.Length>0?role.PeerName:"对端")+" · F9 返回 Windows");
@@ -586,10 +587,31 @@ partial class Bridge:Form {
   Cursor.Position=EntryAnchor(side,r,AnchorAlong(r));
   if(!stop)Note("键鼠已返回 Windows");
  }
+ void RefreshInputHooks(){
+  if(keyboard==null||mouse==null)return;
+  IntPtr nk=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0);
+  IntPtr nm=SetWindowsHookEx(14,mouse,GetModuleHandle(null),0);
+  if(nk==IntPtr.Zero||nm==IntPtr.Zero){
+   Trace("input hook refresh failed err="+Marshal.GetLastWin32Error());
+   if(nk!=IntPtr.Zero)UnhookWindowsHookEx(nk);
+   if(nm!=IntPtr.Zero)UnhookWindowsHookEx(nm);
+   return;
+  }
+  IntPtr ok=kh,om=mh;
+  kh=nk;mh=nm;
+  if(ok!=IntPtr.Zero)UnhookWindowsHookEx(ok);
+  if(om!=IntPtr.Zero)UnhookWindowsHookEx(om);
+  Trace("input hooks refreshed");
+ }
  void EnterMac(){
   if(!ready||active||reverseControl||stop||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return;
   if(role.Phase==LinkPhase.Requesting)return; // cursor on an edge must not re-request every tick
   if(!permitted){Note("对端未授权远程控制");return;}
+  // A low-level hook can be dropped silently after the session has been
+  // idle. Refresh both hooks for every entry, but defer it when this path was
+  // reached from inside a hook callback; installing/unhooking a low-level
+  // hook inside its own callback is not a safe place to do it.
+  BeginInvoke((Action)RefreshInputHooks);
   Rectangle r=Screen.PrimaryScreen.Bounds;
   returnY=EntryCoord(r.Height,r.Width,Cursor.Position);
   center=EntryAnchor(side,r,AnchorAlong(r));
@@ -602,7 +624,7 @@ partial class Bridge:Form {
   Point actual;
   Cursor.Position=center;
   if(!GetCursorPos(out actual)||actual!=center){Note("当前窗口限制了鼠标移动");return;}
-  Interlocked.Increment(ref forwardEpoch);active=true;Send('I',r.Height|(side<<16),returnY);Send('S',(int)gain.Value);
+  Interlocked.Increment(ref forwardEpoch);active=true;forwardMSamples=0;Send('I',r.Height|(side<<16),returnY);Send('S',(int)gain.Value);
   Note("正在控制对端 · F9 返回 Windows");
  }
  IntPtr KeyEvent(int c,IntPtr m,IntPtr d){
@@ -670,6 +692,7 @@ partial class Bridge:Form {
     if(msg==512){
      int mx=x-center.X,my=y-center.Y;
      if(mx!=0||my!=0){
+      if(Interlocked.Increment(ref forwardMSamples)<=3)Trace("fwd M tx d="+mx+","+my);
       Send('M',mx,my);
      }
     }else if(msg==522){
@@ -687,7 +710,7 @@ partial class Bridge:Form {
    int f9Age=unchecked(Environment.TickCount-reverseF9Tick);
    if(f9Age>=0&&f9Age<500)return; // F9 already consumed by the low-level hook for reverse control
    if(reverseControl){ReverseAbort(true);return;}
-   if(active)Release();else EnterMac();
+   if(active)Release();else{RefreshInputHooks();EnterMac();}
   }
   if(m.Msg==0x84&&!webFallbackActive&&webLoaded&&FormBorderStyle==FormBorderStyle.None&&WindowState==FormWindowState.Normal){
    base.WndProc(ref m);
